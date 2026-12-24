@@ -14,6 +14,8 @@ export interface TablePreferences {
   includeLink: boolean;
   /** Leaves out what identifies the record, and activity that repeats field values. */
   privacy: boolean;
+  /** The preset these choices came from, and whether they have been changed since. */
+  preset?: { id: string; edited: boolean } | undefined;
 }
 
 export function defaultPreferences(): TablePreferences {

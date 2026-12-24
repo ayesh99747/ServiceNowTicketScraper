@@ -205,3 +205,87 @@ test("privacy mode leaves out the identifier and field changes, and says what re
   popup = await extension.openPopup();
   await expect.poll(() => popup.evaluate("document.querySelector('#privacy').checked")).toBe(true);
 });
+
+test("saves presets and uses them on any table", async ({ extension }, info) => {
+  const { page } = extension;
+  const kind = (name: string) => `[data-kind="${name}"] input`;
+  const open = async (table: string) => {
+    await page.goto(`${extension.url}/${table}.do`);
+    const popup = await extension.openPopup();
+    await expect.poll(() => popup.text("#preview")).toContain(`**Table:** ${table}`);
+    return popup;
+  };
+  type Popup = Awaited<ReturnType<typeof open>>;
+  const name = async (popup: Popup, text: string) => {
+    await popup.evaluate(`document.querySelector("#preset-name").value = ${JSON.stringify(text)}`);
+    await popup.click("#preset-confirm");
+  };
+  const shown = (popup: Popup) => popup.evaluate<string>("document.querySelector('#preset').selectedOptions[0].text");
+  const choose = (popup: Popup, text: string) =>
+    popup.evaluate(`{ const s = document.querySelector("#preset"); s.value = [...s.options].find((o) => o.text === ${JSON.stringify(text)}).value; s.dispatchEvent(new Event("change")); }`);
+
+  let popup = await open("incident");
+  await popup.click("#deselect-all");
+  await popup.click(box("short_description"));
+  await popup.click(kind("work_note"));
+  await popup.click(kind("field_change"));
+  await popup.click("#preset-create");
+  await name(popup, "Customer response");
+  await expect.poll(() => shown(popup)).toBe("Customer response");
+  expect(await popup.text("#preview")).toContain("customer-facing");
+  expect(await popup.text("#preview")).not.toContain("(internal)");
+
+  await popup.click(box("state"));
+  await popup.click(kind("comment"));
+  await popup.click(kind("work_note"));
+  expect(await shown(popup)).toBe("Edited: Customer response");
+  await info.attach("preset-edited", { body: await popup.screenshot(), contentType: "image/png" });
+  await popup.click("#preset-revert");
+  expect(await shown(popup)).toBe("Customer response");
+  expect(await popup.text("#field-count")).toBe("1 of 10 fields");
+  await popup.click(box("state"));
+  await popup.click(kind("comment"));
+  await popup.click(kind("work_note"));
+  await popup.click("#preset-create");
+  await name(popup, "customer response");
+  expect(await popup.text("#preset-problem")).toBe("A preset with this name already exists.");
+  await info.attach("preset", { body: await popup.screenshot(), contentType: "image/png" });
+  await name(popup, "Troubleshooting");
+  await expect.poll(() => shown(popup)).toBe("Troubleshooting");
+  expect(await popup.text("#preview")).not.toContain("customer-facing");
+
+  await choose(popup, "Customer response");
+  expect(await popup.text("#field-count")).toBe("1 of 10 fields");
+  expect(await popup.evaluate(`document.querySelector('${box("state")}').checked`)).toBe(false);
+  expect(await popup.text("#preview")).toContain("customer-facing");
+  await info.attach("preset-active", { body: await popup.screenshot(), contentType: "image/png" });
+
+  // Another table starts with its own choices, and can use the same presets.
+  popup = await open("problem");
+  expect(await shown(popup)).toBe("No preset");
+  await choose(popup, "Customer response");
+  await popup.click("#include-link");
+  await popup.click("#preset-update");
+  await expect.poll(() => shown(popup)).toBe("Customer response");
+
+  // The incident follows the updated preset, and has not lost the field that problems lack.
+  popup = await open("incident");
+  expect(await shown(popup)).toBe("Customer response");
+  expect(await popup.text("#preview")).toContain("**Link:**");
+  expect(await popup.text("#preview")).toContain("**Short description:**");
+
+  await popup.click("#preset-rename");
+  await name(popup, "Reply");
+  await expect.poll(() => shown(popup)).toBe("Reply");
+  await popup.click("#preset-delete");
+  await popup.click("#preset-cancel");
+  expect(await shown(popup)).toBe("Reply");
+  await popup.click("#preset-delete");
+  await popup.click("#preset-confirm");
+  await expect.poll(() => shown(popup)).toBe("No preset");
+  expect(await popup.text("#field-count")).toBe("1 of 10 fields");
+
+  const stored = await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)");
+  expect(JSON.parse(stored).presets.map((p: { name: string }) => p.name)).toEqual(["Troubleshooting"]);
+  expect(stored).not.toMatch(/INC0010001|Abel|In Progress|localhost/);
+});

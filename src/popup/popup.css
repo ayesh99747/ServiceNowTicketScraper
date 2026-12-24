@@ -42,6 +42,14 @@ footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); backgro
 .choices { border-right: 1px solid var(--line); }
 .scroll { flex: 1; min-height: 0; overflow: auto; }
 
+.presets { padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.presets .row { display: flex; align-items: center; gap: 12px; }
+.presets select, .presets input { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
+#preset-actions { margin-top: 5px; }
+#preset-form { margin-top: 8px; }
+#preset-form .row { margin-top: 4px; }
+#preset-problem { margin: 4px 0 0; color: var(--warn-text); }
+#preset-problem:empty { display: none; }
 .toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 .toolbar span { margin-right: auto; }
 

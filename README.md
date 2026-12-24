@@ -27,6 +27,18 @@ After rebuilding, click the reload arrow on the extension's card.
 
 The popup updates while it is open if the page is still loading. Clicking on the page closes it, so load older activity first and then reopen it.
 
+### Presets
+
+A preset saves the selected fields, activity types and options under a name, for example "Customer response" with the descriptions and customer-facing comments, or "Troubleshooting" with the description, configuration item and work notes.
+
+1. Tick what the preset should include, starting from **Deselect all** if it is only a few fields.
+2. Click **Save as new** and name it.
+3. From then on, pick it from the **Preset** list, on any table.
+
+If you change something while using a preset, it is marked "Edited". **Save changes** updates the preset everywhere it is in use, or **Save as new** keeps both. **Undo changes** goes back to the preset.
+
+A preset includes only the fields it was saved with, so a field it has never seen is left out. If a table lacks one of its fields, that field is skipped. The exception is a preset saved with every field selected, which always includes every field.
+
 ### Workspaces
 
 Open the tab that shows the record's form, usually **Details**. If you are on another tab, such as **Overview**, the popup offers an **Open Details** button that switches for you. If fields were found on that tab, they are shown with a warning that they may be only a summary. The extension goes by the tabs directly above the form, and does not offer to switch if more than one part of the page could be meant. It recognises the tab by its English name. If several records are open, the one on screen is used.
@@ -76,7 +88,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | --- | --- |
 | `activeTab` | Read the current tab, only after you click the extension |
 | `scripting` | Run the reader in that tab and its frames |
-| `storage` | Remember choices per table: table names, field names and on/off settings, never record values |
+| `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, never record values |
 
 It asks for no access to specific sites, so it works on any instance address. As a result it cannot read a record embedded in a page from a different domain. Open the record directly instead.
 

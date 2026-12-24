@@ -32,6 +32,28 @@
 
       <div class="columns">
         <section class="choices" aria-label="What to include">
+          <div class="presets">
+            <div class="row">
+              <label for="preset">Preset</label>
+              <select id="preset"></select>
+              <button type="button" id="preset-create" class="link">Save as new</button>
+            </div>
+            <div id="preset-actions" class="row" hidden>
+              <button type="button" id="preset-update" class="link">Save changes</button>
+              <button type="button" id="preset-revert" class="link">Undo changes</button>
+              <button type="button" id="preset-rename" class="link">Rename</button>
+              <button type="button" id="preset-delete" class="link">Delete</button>
+            </div>
+            <form id="preset-form" hidden>
+              <label for="preset-name" id="preset-question"></label>
+              <div class="row">
+                <input id="preset-name" type="text" autocomplete="off" placeholder="Customer response" aria-describedby="preset-problem" />
+                <button id="preset-confirm" class="link"></button>
+                <button type="button" id="preset-cancel" class="link">Cancel</button>
+              </div>
+              <p id="preset-problem" role="alert"></p>
+            </form>
+          </div>
           <div class="toolbar">
             <span id="field-count"></span>
             <button type="button" id="select-all" class="link">Select all</button>

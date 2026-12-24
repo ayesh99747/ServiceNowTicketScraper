@@ -9,8 +9,10 @@ import {
   setSelected,
   type TablePreferences,
 } from "../shared/preferences.ts";
+import { applyPreset, capture, differs, loadPresets, type Preset, refresh, savePresets } from "../shared/presets.ts";
 import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
 import { bestReport, readStructure, watchPage, type PageState } from "./page-connection.ts";
+import { renderPresets, setUpPresets } from "./preset-bar.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -24,6 +26,7 @@ const ACTIVITY_NAMES: Record<ActivityKind, string> = {
 
 let record: RecordSnapshot | null = null;
 let prefs: TablePreferences | null = null;
+let presets: Preset[] = [];
 let markdown = "";
 let renderedFields = "";
 let loadingRest = false;
@@ -47,10 +50,25 @@ function choice(label: string, checked: boolean, onToggle: (checked: boolean) =>
   return row;
 }
 
+const activePreset = (current: TablePreferences) => presets.find(({ id }) => id === current.preset?.id) ?? null;
+const showPresets = (current: TablePreferences) => renderPresets({ presets, active: activePreset(current), edited: !!current.preset?.edited });
+
+/** Replaces the choices as a whole, unlike `update`, which follows a control the user just changed. */
+function replaceChoices(next: TablePreferences): void {
+  if (!record) return;
+  prefs = next;
+  void savePreferences(record.table, next);
+  renderedFields = "";
+  renderRecord(record, next);
+}
+
 function update(change: (prefs: TablePreferences) => TablePreferences): void {
   if (!record || !prefs) return;
   prefs = change(prefs);
+  const preset = activePreset(prefs);
+  if (preset) prefs = { ...prefs, preset: { id: preset.id, edited: differs(prefs, preset, record.fields) } };
   void savePreferences(record.table, prefs);
+  showPresets(prefs);
   renderOutput();
 }
 
@@ -160,6 +178,7 @@ function renderRecord(next: RecordSnapshot, current: TablePreferences): void {
   $("title").textContent = next.displayValue || next.tableLabel;
   $("table").textContent = next.displayValue ? next.tableLabel : "";
 
+  showPresets(current);
   renderFields(current, next.fields);
   renderActivity(current, next);
   $<HTMLInputElement>("include-empty").checked = current.includeEmpty;
@@ -192,7 +211,9 @@ async function onPageChange(state: PageState): Promise<void> {
   if (changedTable || !prefs) {
     prefs = null;
     renderedFields = "";
-    const loaded = await loadPreferences(next.table);
+    const [stored, saved] = await Promise.all([loadPreferences(next.table), loadPresets()]);
+    presets = saved;
+    const loaded = refresh(stored, saved);
     // A newer report may have arrived while loading. It rendered nothing, so carry on with it.
     if ((record as RecordSnapshot | null)?.table !== next.table) return;
     prefs ??= loaded;
@@ -224,6 +245,39 @@ function selectAll(selected: boolean): void {
   update((p) => setAllSelected(p, selected));
   for (const box of $("fields").querySelectorAll("input")) box.checked = selected;
 }
+
+setUpPresets({
+  choose(id) {
+    const preset = presets.find((candidate) => candidate.id === id);
+    if (preset) replaceChoices(applyPreset(preset));
+    else if (prefs) replaceChoices({ ...prefs, preset: undefined });
+  },
+  async create(name) {
+    if (!record || !prefs) return;
+    const preset = { id: crypto.randomUUID(), name, ...capture(prefs, record.fields, activePreset(prefs) ?? undefined) };
+    presets = await savePresets([...presets, preset]);
+    replaceChoices(applyPreset(preset));
+  },
+  async update() {
+    const current = prefs && activePreset(prefs);
+    if (!record || !prefs || !current) return;
+    const preset = { ...current, ...capture(prefs, record.fields, current) };
+    presets = await savePresets(presets.map((other) => (other.id === preset.id ? preset : other)));
+    replaceChoices(applyPreset(preset));
+  },
+  async rename(name) {
+    if (!prefs) return;
+    const id = prefs.preset?.id;
+    presets = await savePresets(presets.map((preset) => (preset.id === id ? { ...preset, name } : preset)));
+    showPresets(prefs);
+  },
+  async remove() {
+    if (!prefs) return;
+    const id = prefs.preset?.id;
+    presets = await savePresets(presets.filter((preset) => preset.id !== id));
+    replaceChoices({ ...prefs, preset: undefined });
+  },
+});
 
 $("select-all").addEventListener("click", () => selectAll(true));
 $("deselect-all").addEventListener("click", () => selectAll(false));
