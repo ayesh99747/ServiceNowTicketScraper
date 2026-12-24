@@ -13,7 +13,8 @@ export interface ExtractionAdapter {
   /**
    * For interfaces that load parts of a record only when they are scrolled into view. Runs only when
    * the user asks. It may scroll, and must put the page back as it was, but do nothing else to it.
+   * Resolves to whether it got to the end of the activity.
    * Calls `onProgress` after each step, because what was loaded may be dropped again once out of view.
    */
-  loadRest?(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<void>;
+  loadRest?(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<boolean>;
 }

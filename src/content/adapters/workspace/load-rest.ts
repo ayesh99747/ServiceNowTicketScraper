@@ -1,6 +1,6 @@
 import { composedParent, deepElements, isHidden } from "../../dom.ts";
 import { isStandardJournal } from "../journals.ts";
-import { cardOf, findStream, tilesIn } from "./activity.ts";
+import { cardOf, findStream, statedTotal, tilesIn } from "./activity.ts";
 import { findRecord } from "./record.ts";
 import { isRendered } from "./values.ts";
 
@@ -23,7 +23,7 @@ function scrollerOf(el: Element): Element | null {
  * Scrolls through the form and the activity stream so that the page loads what it had left out.
  * Changes scroll positions and nothing else, and restores them however it ends.
  */
-export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<void> {
+export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<boolean> {
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   const original = new Map<Element, number>();
 
@@ -50,6 +50,56 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
     }
   };
 
+  /**
+   * Goes through the activity stream a screenful at a time. Unlike fields, entries can be removed
+   * from the page once scrolled past, so there is no complete list to work from.
+   */
+  const pageThrough = async (findNow: () => Element | null): Promise<boolean> => {
+    const givenUp = new Set<Element>();
+    let misses = 0;
+    let started = false;
+    while (!signal.aborted && Date.now() < deadline) {
+      const stream = findNow();
+      const tiles = stream ? tilesIn(stream) : [];
+      const scroller = tiles[0] && scrollerOf(tiles[0]);
+      if (!stream || !scroller) {
+        onProgress();
+        return !!stream;
+      }
+      if (!original.has(scroller)) original.set(scroller, scroller.scrollTop);
+      const scrollTo = (top: number) => scroller.scrollTo({ top, behavior: "instant" });
+      if (!started) scrollTo(0);
+      started = true;
+
+      await wait(2 * POLL_MS); // Let the page react to the scroll before judging what is missing.
+      const pending = () => {
+        const view = scroller.getBoundingClientRect();
+        return tilesIn(stream).filter((tile) => {
+          const box = tile.getBoundingClientRect();
+          return box.bottom > view.top && box.top < view.bottom && !cardOf(tile) && !givenUp.has(tile);
+        });
+      };
+      const giveUp = Date.now() + (misses < MAX_MISSES ? RENDER_TIMEOUT_MS : 0);
+      while (pending().length && Date.now() < giveUp && !signal.aborted) await wait(POLL_MS);
+      const missing = pending();
+      misses = missing.length ? misses + 1 : 0;
+      for (const tile of missing) givenUp.add(tile);
+      if (signal.aborted) return false;
+      onProgress();
+
+      const canScroll = () => scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
+      // Older entries may be fetched only on reaching the end. Wait if the page says there are more.
+      const more = Date.now() + (statedTotal(stream) > tilesIn(stream).length ? RENDER_TIMEOUT_MS : 0);
+      while (!canScroll() && Date.now() < more && !signal.aborted) await wait(POLL_MS);
+      if (!canScroll()) {
+        onProgress();
+        return true;
+      }
+      scrollTo(scroller.scrollTop + scroller.clientHeight * 0.8);
+    }
+    return false;
+  };
+
   // Look things up again at each step: the page may rebuild them, or the user may switch records.
   const start = findRecord(doc);
   const current = () => {
@@ -61,11 +111,10 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
       const record = current();
       return record?.shells.filter((shell) => !isStandardJournal(shell.getAttribute("name")!) && !isHidden(shell, record.form)) ?? [];
     }, (shell) => isRendered([...deepElements(shell)]));
-    await walk(() => {
+    return await pageThrough(() => {
       const record = current();
-      const stream = record && findStream(record);
-      return stream ? tilesIn(stream) : [];
-    }, (tile) => !!cardOf(tile));
+      return record && findStream(record);
+    });
   } finally {
     for (const [scroller, top] of original) scroller.scrollTop = top;
   }

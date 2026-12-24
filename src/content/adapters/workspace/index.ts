@@ -31,6 +31,7 @@ export const workspaceAdapter: ExtractionAdapter = {
     const warnings: string[] = [];
     if (isNew) warnings.push("This record has not been saved yet.");
     if (record.hasOtherForms) warnings.push("More than one form is on screen. Check that this is the record you want.");
+    if (record.formTab) warnings.push(`These fields are from the ${record.formTab.openTitle || "open"} tab, and may be only a summary. The full form is on the Details tab.`);
     if (!record.isFamiliar) warnings.push("This form's layout is not one the extension knows. If this is an Overview tab, open the tab with the record's fields. Otherwise, check the fields against the page.");
     if (collapsed.length) warnings.push(`Fields in collapsed sections are left out: ${collapsed.join(", ")}.`);
 
@@ -43,6 +44,7 @@ export const workspaceAdapter: ExtractionAdapter = {
       fields,
       withheld,
       activity: extractActivity(record, valueOf("sys_created_on")),
+      ...(record.formTab && { partial: true }),
       warnings,
     };
   },

@@ -1,5 +1,5 @@
 import { composedParent, deepElements, isHidden } from "../../dom.ts";
-import { unopenedDetailsTab } from "./tabs.ts";
+import { detailsTabFor, type FormTab, onlyDetailsTab } from "./tabs.ts";
 
 /**
  * Workspace pages are nested web components. The parts we rely on:
@@ -31,6 +31,8 @@ export interface WorkspaceRecord {
   isNew: boolean;
   /** False if the form was only recognised by its fields. */
   isFamiliar: boolean;
+  /** Set when the form is on some other tab than Details, so may be only a summary. */
+  formTab: FormTab | null;
   /** Whether other forms are on screen too, in which case the largest was chosen. */
   hasOtherForms: boolean;
 }
@@ -105,7 +107,7 @@ function identityFromUrl(doc: Document): { table: string; sysId: string } | null
   return last ? { table: last[1]!, sysId: last[2]! } : null;
 }
 
-export function findRecord(doc: Document): WorkspaceRecord | null {
+function locate(doc: Document): WorkspaceRecord | null {
   const fromUrl = identityFromUrl(doc);
   const forms = [...formsIn(doc)]
     .map(([form, shells]) => ({ form, shells, shown: shells.filter((shell) => !isHidden(shell)).length, identity: identityOf(form) ?? fromUrl }))
@@ -114,8 +116,6 @@ export function findRecord(doc: Document): WorkspaceRecord | null {
   const isKnown = ({ form }: (typeof forms)[number]) => Number(FORM.test(tagOf(form)));
   const best = forms.toSorted((a, b) => matchesUrl(b) - matchesUrl(a) || isKnown(b) - isKnown(a) || b.shown - a.shown)[0];
   if (!best?.identity) return null;
-  // Fields on an Overview tab are a summary, not the form.
-  if (!isKnown(best) && unopenedDetailsTab(doc)) return null;
 
   const { table, sysId } = best.identity;
   return {
@@ -126,7 +126,23 @@ export function findRecord(doc: Document): WorkspaceRecord | null {
     sysId: SYS_ID.test(sysId) ? sysId : "",
     isNew: sysId.startsWith("-1"),
     isFamiliar: !!isKnown(best),
+    formTab: detailsTabFor(doc, best.form, best.shells.filter((shell) => !isHidden(shell))),
     // Fields outside any form are grouped under the page itself, which is not another form.
     hasOtherForms: forms.some(({ form }) => form !== best.form && !containsDeep(form, best.form) && !containsDeep(best.form, form)),
   };
+}
+
+/** Loose fields on an Overview tab are not a form, so with the real one a tab away they do not count. */
+const isSummary = (record: WorkspaceRecord) => !record.isFamiliar && !!record.formTab;
+
+export function findRecord(doc: Document): WorkspaceRecord | null {
+  const record = locate(doc);
+  return record && !isSummary(record) ? record : null;
+}
+
+/** The tab that would show the full form of the record on screen, if another one is open. */
+export function unopenedFormTab(doc: Document): HTMLElement | null {
+  if (!isRecordPage(doc)) return null;
+  const record = locate(doc);
+  return (record ? record.formTab : onlyDetailsTab(doc))?.details ?? null;
 }

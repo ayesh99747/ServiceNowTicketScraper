@@ -23,7 +23,8 @@ Both adapters are split the same way:
 | `values.ts` | Reads a field's displayed value |
 | `activity.ts` | Reads and classifies activity entries |
 | `classic/completeness.ts` | Looks for signs of missing history in the classic form |
-| `workspace/tabs.ts` | Finds the Details tab when another one is open |
+| `workspace/tabs.ts` | Finds the Details tab that belongs to a form, when another one is open |
+| `workspace/history.ts` | Builds the history, and keeps entries the page drops |
 | `workspace/load-rest.ts` | Scrolls through the record when the user asks |
 
 `journals.ts`, `history.ts` and `humanize.ts` beside them hold what the adapters share.
@@ -74,5 +75,5 @@ The component names come from public code that reads live workspaces, and are li
 
 - **Shadow roots.** Selectors on the document do not reach inside web components. Use `deepElements`, `composedParent` and `readText` from `dom.ts`, which do. For an element's own shadow root use `shadowOf`, which also reads closed ones.
 - **Several records in one page.** Records in other workspace tabs stay in the page, hidden. Always start from `findRecord`, which picks the one on screen.
-- **On-demand rendering.** An empty shell means "not loaded", not "empty". A field can be dropped again when it leaves the screen, so `merge.ts` keeps its value until the popup closes.
+- **On-demand rendering.** An empty shell means "not loaded", not "empty". A field can be dropped again when it leaves the screen, so `merge.ts` keeps its value until the popup closes. It does the same for activity entries, which have no ID, so they are matched by author, type, date and text.
 - **Codes and labels.** A dropdown's `value` attribute is the stored code. Read the text shown on it.

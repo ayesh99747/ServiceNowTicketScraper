@@ -12,6 +12,8 @@ export interface TablePreferences {
   activity: Record<ActivityKind, boolean>;
   includeEmpty: boolean;
   includeLink: boolean;
+  /** Leaves out what identifies the record, and activity that repeats field values. */
+  privacy: boolean;
 }
 
 export function defaultPreferences(): TablePreferences {
@@ -21,6 +23,7 @@ export function defaultPreferences(): TablePreferences {
     activity: { comment: true, work_note: true, field_change: true, email: true, other: true },
     includeEmpty: false,
     includeLink: false,
+    privacy: false,
   };
 }
 
@@ -44,6 +47,11 @@ export function setAllSelected(prefs: TablePreferences, selected: boolean): Tabl
 export function selectedFields(prefs: TablePreferences, fields: ExtractedField[]): ExtractedField[] {
   return fields.filter((field) => isSelected(prefs, field.name));
 }
+
+/** Entries of an unrecognised type may be field changes, so privacy mode treats them as such. */
+const REVEALS_FIELDS: ActivityKind[] = ["field_change", "other"];
+export const isWithheldByPrivacy = (prefs: TablePreferences, kind: ActivityKind) => prefs.privacy && REVEALS_FIELDS.includes(kind);
+export const includesActivity = (prefs: TablePreferences, kind: ActivityKind) => prefs.activity[kind] && !isWithheldByPrivacy(prefs, kind);
 
 const storageKey = (table: string) => `table:${table}`;
 

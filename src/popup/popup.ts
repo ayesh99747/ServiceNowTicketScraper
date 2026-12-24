@@ -1,15 +1,16 @@
-import { includedEntries, recordWarnings, renderMarkdown } from "../shared/markdown.ts";
+import { includedEntries, includedFields, recordWarnings, renderMarkdown } from "../shared/markdown.ts";
 import {
+  includesActivity,
   isSelected,
+  isWithheldByPrivacy,
   loadPreferences,
   savePreferences,
-  selectedFields,
   setAllSelected,
   setSelected,
   type TablePreferences,
 } from "../shared/preferences.ts";
 import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
-import { bestReport, openForm, readStructure, watchPage, type PageState } from "./page-connection.ts";
+import { bestReport, readStructure, watchPage, type PageState } from "./page-connection.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -27,6 +28,7 @@ let markdown = "";
 let renderedFields = "";
 let loadingRest = false;
 let requestRest = () => {};
+let openForm: (() => void) | null = null;
 
 function element(tag: string, text = "", className = ""): HTMLElement {
   const el = document.createElement(tag);
@@ -99,9 +101,11 @@ function renderActivity(current: TablePreferences, { activity }: RecordSnapshot)
   group.replaceChildren(
     element("legend", "Activity"),
     ...kinds.map(({ kind, count }) => {
-      const row = choice(`${ACTIVITY_NAMES[kind]}: ${count}`, current.activity[kind], (on) =>
+      const withheld = isWithheldByPrivacy(current, kind);
+      const row = choice(`${ACTIVITY_NAMES[kind]}: ${count}${withheld ? " (left out by privacy mode)" : ""}`, includesActivity(current, kind), (on) =>
         update((p) => ({ ...p, activity: { ...p.activity, [kind]: on } })),
       );
+      row.querySelector("input")!.disabled = withheld;
       row.dataset.kind = kind;
       return row;
     }),
@@ -114,18 +118,34 @@ function renderOutput(): void {
   markdown = renderMarkdown(record, prefs);
   const preview = $("preview");
   if (preview.textContent !== markdown) preview.textContent = markdown;
-  const chosen = selectedFields(prefs, record.fields).length;
+  const chosen = includedFields(record, prefs).length;
   const entries = includedEntries(record, prefs).length;
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
   $("size").textContent = `${markdown.length.toLocaleString()} characters, ${entries} activity ${entries === 1 ? "entry" : "entries"}`;
   $("status").textContent = "";
   renderNotice(record, prefs);
+  renderPrivacy(chosen, record, prefs);
+}
+
+/** Says what a privacy-mode export still holds, since nothing can check free text for the user. */
+function renderPrivacy(chosen: number, current: RecordSnapshot, choices: TablePreferences): void {
+  const summary = $("privacy-summary");
+  summary.hidden = !choices.privacy;
+  const entries = includedEntries(current, choices);
+  const kinds = (["comment", "work_note", "email"] as const)
+    .map((kind) => ({ kind, count: entries.filter((entry) => entry.kind === kind).length }))
+    .filter(({ count }) => count)
+    .map(({ kind, count }) => `${count} ${{ comment: "comment", work_note: "work note", email: "email" }[kind]}${count === 1 ? "" : "s"}`);
+  const still = [`${chosen} selected ${chosen === 1 ? "field" : "fields"}`, ...kinds];
+  const text = `Still included: ${new Intl.ListFormat("en").format(still)}.${kinds.length ? " Their full text, authors and dates are copied, and can mention names or values you left out." : ""}`;
+  if (summary.textContent !== text) summary.textContent = text;
 }
 
 function renderNotice(current: RecordSnapshot, choices: TablePreferences): void {
   const warnings = [...recordWarnings(current, choices), ...current.activity.warnings];
-  const more = current.activity.unread > 0 || current.fields.some((field) => field.unread);
+  const more = current.activity.unread > 0 || (current.activity.listing?.windowed && !current.activity.listing.reachedEnd) || current.fields.some((field) => field.unread);
   $("notice").hidden = !warnings.length && !more;
+  $("open-details-notice").hidden = !openForm;
   $("warnings").replaceChildren(...warnings.map((warning) => element("li", warning)));
   const button = $<HTMLButtonElement>("load-rest");
   button.hidden = !more && !loadingRest;
@@ -136,6 +156,7 @@ function renderNotice(current: RecordSnapshot, choices: TablePreferences): void 
 function renderRecord(next: RecordSnapshot, current: TablePreferences): void {
   $("message").hidden = true;
   $("record").hidden = false;
+  $<HTMLInputElement>("privacy").checked = current.privacy;
   $("title").textContent = next.displayValue || next.tableLabel;
   $("table").textContent = next.displayValue ? next.tableLabel : "";
 
@@ -156,10 +177,11 @@ async function onPageChange(state: PageState): Promise<void> {
   const next = best?.snapshot ?? null;
   loadingRest = best?.loadingRest ?? false;
   requestRest = state.loadRest;
+  openForm = state.openForm;
   const changedTable = next?.table !== record?.table;
   record = next;
   if (!next) {
-    if (state.reports.some((report) => report.canOpenForm)) {
+    if (openForm) {
       showMessage("The record's fields are on another tab", "This tab only shows a summary. Open the Details tab to read the whole record.", "open-form");
       return;
     }
@@ -213,7 +235,13 @@ $<HTMLInputElement>("include-link").addEventListener("change", (event) => {
   const includeLink = (event.target as HTMLInputElement).checked;
   update((p) => ({ ...p, includeLink }));
 });
+$<HTMLInputElement>("privacy").addEventListener("change", (event) => {
+  const privacy = (event.target as HTMLInputElement).checked;
+  update((p) => ({ ...p, privacy }));
+  if (record && prefs) renderActivity(prefs, record);
+});
 $("load-rest").addEventListener("click", () => requestRest());
+for (const id of ["open-details", "open-details-notice"]) $(id).addEventListener("click", () => openForm?.());
 $("copy").addEventListener("click", () => void copy());
 
 void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
@@ -221,7 +249,6 @@ void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
   else {
     const { id } = tab;
     $("copy-structure").addEventListener("click", () => void copyStructure(id));
-    $("open-details").addEventListener("click", () => void openForm(id));
     watchPage(id, (state) => void onPageChange(state));
   }
 });

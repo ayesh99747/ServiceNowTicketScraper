@@ -28,6 +28,22 @@ export interface ActivityEntry {
   timestamp: string;
   text: string;
   changes: FieldChange[];
+  /** The page shows only the start of the text. */
+  shortened?: boolean;
+}
+
+/** How many entries the page speaks of, set by interfaces that drop entries when scrolled away. */
+export interface ActivityListing {
+  /** The total the page states, or 0. */
+  stated: number;
+  /** Entries in the page now, loaded or not. */
+  listed: number;
+  /** Of those, how many have no content yet. */
+  unloaded: number;
+  /** The page leaves room for entries it does not hold, so there are more than it lists. */
+  windowed: boolean;
+  /** The whole list has been scrolled through while the popup was open. */
+  reachedEnd?: boolean;
 }
 
 export interface ActivityHistory {
@@ -40,6 +56,7 @@ export interface ActivityHistory {
   entries: ActivityEntry[];
   /** Reasons to believe the history is incomplete or its order uncertain. */
   warnings: string[];
+  listing?: ActivityListing;
 }
 
 export interface RecordSnapshot {
@@ -54,6 +71,8 @@ export interface RecordSnapshot {
   /** Names of password fields, which are never read. Set by interfaces that drop fields when scrolled away. */
   withheld?: string[];
   activity: ActivityHistory;
+  /** The open tab may show only a summary, and the full form is on another. */
+  partial?: boolean;
   /** Warnings about the record itself, such as unsaved edits. */
   warnings: string[];
 }

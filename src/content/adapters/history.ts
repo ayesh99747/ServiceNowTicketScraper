@@ -16,10 +16,10 @@ export function entryLimitWarning(total: number): string[] {
   return [`${total} entries are loaded, which reaches ServiceNow's default display limit of ${DEFAULT_ENTRY_LIMIT}. Older ones may be missing.`];
 }
 
-/** Takes timestamps as displayed. Says nothing unless their format is known. */
+/** Leaves out the creation date, which the user may have deselected. Takes timestamps as displayed. Says nothing unless their format is known. */
 export function creationGapWarning(oldest: string, createdOn: string, format: DateFormat | null): string[] {
   const oldestTime = format && parseTimestamp(oldest, format);
   const createdTime = format && parseTimestamp(createdOn, format);
   if (!oldestTime || !createdTime || oldestTime - createdTime <= DAY_MS) return [];
-  return [`The oldest loaded entry is from ${oldest}, but the record was created on ${createdOn}. Earlier activity may be missing.`];
+  return [`The oldest loaded entry is from ${oldest}, but the record was created more than a day before that. Earlier activity may be missing.`];
 }

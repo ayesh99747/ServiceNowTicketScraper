@@ -3,7 +3,6 @@ import type { ExtractionAdapter } from "./adapter.ts";
 import { classicAdapter } from "./classic/index.ts";
 import { workspaceAdapter } from "./workspace/index.ts";
 import { isRecordPage } from "./workspace/record.ts";
-import { unopenedDetailsTab } from "./workspace/tabs.ts";
 
 /** Tried in order; the first to find a record wins. */
 const adapters: ExtractionAdapter[] = [classicAdapter, workspaceAdapter];
@@ -16,9 +15,9 @@ export function extractRecord(doc: Document): RecordSnapshot | null {
   return null;
 }
 
-export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<void> {
+export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<boolean> {
   const adapter = adapters.find((candidate) => candidate.extract(doc));
-  await adapter?.loadRest?.(doc, onProgress, signal);
+  return (await adapter?.loadRest?.(doc, onProgress, signal)) ?? false;
 }
 
 /** Workspace records spread over tabs, and only the open one is sure to be in the page. */
@@ -28,5 +27,4 @@ export function emptyPageHint(doc: Document): string | null {
     : null;
 }
 
-/** The tab that would show the record's form, if the user is on another one. */
-export const unopenedFormTab = (doc: Document): HTMLElement | null => (isRecordPage(doc) ? unopenedDetailsTab(doc) : null);
+export { unopenedFormTab } from "./workspace/record.ts";

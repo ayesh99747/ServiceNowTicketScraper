@@ -29,7 +29,7 @@ The popup updates while it is open if the page is still loading. Clicking on the
 
 ### Workspaces
 
-Open the tab that shows the record's form, usually **Details**. If you are on another tab, such as **Overview**, the popup offers an **Open Details** button that switches for you. It recognises the tab by its English name. If several records are open, the one on screen is used.
+Open the tab that shows the record's form, usually **Details**. If you are on another tab, such as **Overview**, the popup offers an **Open Details** button that switches for you. If fields were found on that tab, they are shown with a warning that they may be only a summary. The extension goes by the tabs directly above the form, and does not offer to switch if more than one part of the page could be meant. It recognises the tab by its English name. If several records are open, the one on screen is used.
 
 If the form is showing but the popup says "No record found", click **Copy page structure** and send the result to whoever maintains the extension. It lists component names and sizes, with no record text, values or IDs. Never share the page's own source: it can contain a token for your session.
 
@@ -40,7 +40,18 @@ Workspaces load fields and activity only as you scroll to them. Anything missing
 - **Fields** on every form tab, open or not. Fields hidden by a UI policy or client script, password fields and unsent comment drafts are left out. So are fields in a collapsed section when the form is not using tabs.
 - **Empty fields** are left out unless you choose **Include empty fields**.
 - **Activity** is listed oldest first. Every comment is marked `customer-facing` and every work note `internal`. An entry of any other type keeps ServiceNow's own label and is never assumed to be customer-facing.
+- **Identifier:** the heading shows the record's number, unless you deselect that field or every field.
 - **Warnings** about the record or its activity are also written into the Markdown, so the LLM knows about the gaps.
+
+### Privacy mode
+
+Deselecting a field does not remove its value from activity, where it can appear in a field change or in what someone wrote. **Privacy mode**, under Options, leaves out:
+
+- the record's number and link, even if the Number field is selected
+- every field change, including those listed with a comment
+- entries of a type the extension does not recognise, since they may be field changes
+
+Other selected fields stay, and so does the full text of comments, work notes and emails, with their authors and dates. The popup lists what is still included. It cannot find names or sensitive details in free text, so read the preview, or untick those types too. Like your other choices, the setting is remembered for each table.
 
 ### Incomplete activity
 
@@ -53,7 +64,7 @@ You are warned when:
 - an email's body has not been expanded
 - the oldest entry is over a day newer than the record's Created date, if the form shows it
 - the form has no activity stream
-- a workspace has not loaded some entries, or shows them shortened
+- a workspace has not loaded some entries, shows them shortened, or only holds those near where you have scrolled to
 
 These are signs, not proof. ServiceNow does not always reveal that entries are missing, so no warning does not guarantee a complete history. The checks for a load control, a stated entry count and shortened posts recognise English text only. In a workspace, the extension cannot tell whether an activity filter is on or the form has unsaved edits.
 

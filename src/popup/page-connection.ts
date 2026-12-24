@@ -8,8 +8,29 @@ export function bestReport(reports: Iterable<FrameReport>): FrameReport | null {
   return [...reports].filter((r) => r.snapshot).sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
+/**
+ * The one frame whose tab may be switched: the one being shown, or else the only visible one that
+ * offers it. Null when there is a choice, because switching the wrong one is worse than not helping.
+ */
+export function frameToSwitch(reports: ReadonlyMap<number, FrameReport>): number | null {
+  const best = bestReport(reports.values());
+  const candidates = [...reports].filter(([, report]) => report.canOpenForm && report.visible && (!best || report === best));
+  return candidates.length === 1 ? candidates[0]![0] : null;
+}
+
+async function switchTab(tabId: number, frameId: number): Promise<void> {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [frameId] },
+      func: () => (globalThis as { __recordToMarkdown?: { openForm(): void } }).__recordToMarkdown?.openForm(),
+    });
+  } catch {
+    // The frame has gone. The next scan reports what replaced it.
+  }
+}
+
 export type PageState =
-  | { kind: "reports"; reports: FrameReport[]; loadRest: () => void }
+  | { kind: "reports"; reports: FrameReport[]; loadRest: () => void; openForm: (() => void) | null }
   | { kind: "no-access" };
 
 /**
@@ -59,7 +80,9 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
           const owner = [...reports].find(([, candidate]) => candidate === best)?.[0];
           if (owner !== undefined) byFrame.get(owner)?.postMessage({ type: "load-rest" } satisfies LoadRestRequest);
         };
-        onChange({ kind: "reports", reports: [...reports.values()], loadRest });
+        const target = frameToSwitch(reports);
+        const openForm = target === null ? null : () => void switchTab(tabId, target);
+        onChange({ kind: "reports", reports: [...reports.values()], loadRest, openForm });
       });
       port.onDisconnect.addListener(() => {
         void chrome.runtime.lastError; // The frame went away, which is expected.
@@ -72,14 +95,6 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
     rescanSoon();
   };
   void scan();
-}
-
-/** Opens the tab holding the record's form. The open connections then report what appears. */
-export async function openForm(tabId: number): Promise<void> {
-  await chrome.scripting.executeScript({
-    target: { tabId, allFrames: true },
-    func: () => (globalThis as { __recordToMarkdown?: { openForm(): void } }).__recordToMarkdown?.openForm(),
-  });
 }
 
 /** Describes how each frame of the page is built, without any of its content. */

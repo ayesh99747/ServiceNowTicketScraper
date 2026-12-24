@@ -162,7 +162,7 @@ export const OVERVIEW_PATH = `/now/sow/record/incident/${"b".repeat(32)}`;
  * A record opened on its Overview tab, which shows a few fields of its own. As on real pages, the
  * form does not exist until Details is first opened, and another record's tabs are there, hidden.
  */
-export function overview(detailsLabel = "Details"): string {
+export function overview(detailsLabel = "Details", summaryTag = ""): string {
   const field = (name: string, title: string, value: string) =>
     shadow("sn-record-input-connected", `name="${name}"`, `${label(title)}<input value="${value}">`);
   const tabs = (selected: string) =>
@@ -170,7 +170,7 @@ export function overview(detailsLabel = "Details"): string {
   const form = shadow("now-record-form-section-column-layout", "", `${field("number", "Number", "INC0009009")}${field("state", "State", "New")}`);
   return `<!doctype html><html><body>
     <div style="display:none">${tabs("Overview")}</div>
-    ${shadow("sn-record-page", "", `${tabs("Overview")}<div id="panel">${field("priority", "Priority", "OVERVIEW ONLY")}</div>`)}
+    ${shadow("sn-record-page", "", `${tabs("Overview")}<div id="panel">${summaryTag ? shadow(summaryTag, "", field("priority", "Priority", "OVERVIEW ONLY")) : field("priority", "Priority", "OVERVIEW ONLY")}</div>`)}
     <script>
       window.clicks = [];
       const page = document.querySelector("sn-record-page").shadowRoot;
@@ -184,3 +184,34 @@ export function overview(detailsLabel = "Details"): string {
       });
     </script></body></html>`;
 }
+
+const tabStrip = (titles: string[], selected: string) =>
+  `<div role="tablist">${titles.map((text) => `<button role="tab" aria-selected="${text === selected}">${text}</button>`).join("")}</div>`;
+/** A custom form under its own tabs, next to a side panel that happens to have a Details tab. */
+export const sidePanel = `<!doctype html><html><body><div style="display:flex">
+  <div style="width:300px">${tabStrip(["Summary", "Details"], "Summary")}<p>Asset summary</p></div>
+  <div style="width:600px">${tabStrip(["Form", "Notes"], "Form")}${shadow("sn-custom-form", "", shadow("sn-record-input-connected", 'name="number"', `${label("Number")}<input value="CUST1">`))}</div>
+</div></body></html>`;
+
+export const VIRTUAL_PATH = `/now/sow/record/incident/${"1".repeat(32)}`;
+/** Removes entries from the page once scrolled past, as long lists often do. States no total. */
+export const virtualActivity = `<!doctype html><html><body>
+  ${shadow("now-record-form-section-column-layout", "", shadow("sn-record-input-connected", 'name="number"', `${label("Number")}<input value="INC-VIRTUAL">`))}
+  ${shadow("now-activity-stream-connected", "", '<div id="pane" style="height:300px;overflow-y:auto"><div class="activities-container" style="position:relative;height:3000px"></div></div>')}
+  <script>
+    const root = document.querySelector("now-activity-stream-connected").shadowRoot;
+    const pane = root.querySelector("#pane"), list = root.querySelector(".activities-container");
+    const draw = () => {
+      const first = Math.floor(pane.scrollTop / 100);
+      list.replaceChildren(...Array.from({ length: Math.min(4, 30 - first) }, (_, i) => {
+        const n = first + i, tile = document.createElement("journal-tile");
+        tile.style.cssText = "display:block;position:absolute;height:100px;top:" + n * 100 + "px";
+        // Neighbours share a time and two posts are identical, so neither can be told apart by time alone.
+        const day = String(28 - Math.floor(n / 2)).padStart(2, "0");
+        tile.innerHTML = '<article class="sn-as-card"><span class="title-text">Abel</span><div class="sn-as-card-header-bottom"><span class="meta">Work notes</span><time>2026-02-' + day + ' 10:00:00</time></div><div class="sn-as-card-body-journal">' + (n === 10 || n === 11 ? "Same text" : "Entry " + (30 - n)) + '</div></article>';
+        return tile;
+      }));
+    };
+    pane.addEventListener("scroll", () => setTimeout(draw, 20));
+    draw();
+  </script></body></html>`;

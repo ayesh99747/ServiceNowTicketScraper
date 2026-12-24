@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import type { RecordSnapshot } from "../../src/shared/types.ts";
-import { dropdown, input, longIncident, overview, OVERVIEW_PATH, variantForm, workspace, WORKSPACE_PATH, type WorkspacePage } from "../fixtures/workspace.ts";
+import { dropdown, input, longIncident, overview, OVERVIEW_PATH, sidePanel, variantForm, workspace, WORKSPACE_PATH, type WorkspacePage } from "../fixtures/workspace.ts";
 
 let bundle = "";
 test.beforeAll(async () => {
@@ -144,4 +144,21 @@ test("does not mistake the fields on an Overview tab for the form", async ({ pag
   // Without a tab it can recognise, it still guesses, and says so.
   await show(overview("Einzelheiten"));
   expect((await extract(page))!.warnings).toEqual([expect.stringContaining("Overview")]);
+});
+
+test("goes by the tabs above the form, whatever the form is called", async ({ page }) => {
+  const show = async (html: string) => {
+    await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`https://instance.test${OVERVIEW_PATH}`);
+    await page.addScriptTag({ content: `${bundle}; window.Extraction = Extraction;` });
+  };
+  // A summary built from the usual form component is still only a summary, and says so.
+  await show(overview("Details", "now-record-form-section-connected"));
+  expect(await extract(page)).toMatchObject({ partial: true, warnings: [expect.stringContaining("from the Overview tab")] });
+  // The Details tab of a side panel has no say over a form next to it.
+  await show(sidePanel);
+  const record = await extract(page);
+  expect(valuesOf(record)).toEqual({ Number: "CUST1" });
+  expect(record!.partial).toBeUndefined();
+  expect(await page.evaluate("Extraction.unopenedFormTab(document)")).toBeNull();
 });

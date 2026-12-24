@@ -1,4 +1,4 @@
-import { OVERVIEW_PATH, WORKSPACE_PATH } from "../fixtures/workspace.ts";
+import { OVERVIEW_PATH, VIRTUAL_PATH, WORKSPACE_PATH } from "../fixtures/workspace.ts";
 import { expect, test } from "./extension.ts";
 
 const box = (field: string) => `[data-field="${field}"] input`;
@@ -144,4 +144,64 @@ test("opens the Details tab from Overview, only when asked", async ({ extension 
   expect(await popup.text("#field-count")).toBe("2 of 2 fields");
   expect(await popup.text("#preview")).not.toMatch(/OVERVIEW ONLY|not one the extension knows/);
   expect(await page.evaluate("clicks")).toEqual(["Details"]);
+});
+
+test("switches a tab in one visible frame, and in none when there is a choice", async ({ extension }) => {
+  const { page } = extension;
+  const clicks = () => Promise.all(page.frames().slice(1).map((frame) => frame.evaluate("clicks.length")));
+  await page.goto(`${extension.url}/two-frames`);
+  let popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#message-title")).toBe("No record found on this page");
+  await popup.click("#open-details");
+  await page.waitForTimeout(300);
+  expect(await clicks()).toEqual([0, 0]);
+
+  await page.goto(`${extension.url}/hidden-frame`);
+  popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#message-title")).toBe("The record's fields are on another tab");
+  await popup.click("#open-details");
+  await expect.poll(() => popup.text("#title")).toBe("INC0009009");
+  expect(await clicks()).toEqual([0, 1]);
+});
+
+test("offers the full form when a summary was read", async ({ extension }) => {
+  await extension.page.goto(`${extension.url}/now/sow/summary/record/incident/1`);
+  const popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#warnings")).toContain("from the Overview tab");
+  await popup.click("#open-details-notice");
+  await expect.poll(() => popup.text("#title")).toBe("INC0009009");
+  await expect.poll(() => popup.text("#warnings")).not.toContain("Overview");
+});
+
+test("keeps entries that the page removes while scrolling", async ({ extension }) => {
+  await extension.page.goto(`${extension.url}${VIRTUAL_PATH}`);
+  const popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#activity")).toContain("Work notes (internal): 4");
+  // The page states no total, so the space it leaves for other entries is the only sign of them.
+  expect(await popup.text("#warnings")).toContain("only holds the activity near where you have scrolled");
+  expect(await popup.evaluate("document.querySelector('#load-rest').checkVisibility()")).toBe(true);
+  await popup.click("#load-rest");
+  await expect.poll(() => popup.text("#activity"), { timeout: 12_000 }).toContain("Work notes (internal): 30");
+  await expect.poll(() => popup.evaluate("document.querySelector('#load-rest').checkVisibility()")).toBe(false);
+  const preview = await popup.text("#preview");
+  const texts = [...preview.matchAll(/^> (.+)$/gm)].map((match) => match[1]);
+  expect(texts).toEqual(Array.from({ length: 30 }, (_, i) => (i === 18 || i === 19 ? "Same text" : `Entry ${i + 1}`)));
+});
+
+test("privacy mode leaves out the identifier and field changes, and says what remains", async ({ extension }, info) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  let popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#title")).toBe("INC0010001");
+  await popup.click("#include-link");
+  await popup.click("#deselect-all");
+  await popup.click("#privacy");
+  const preview = await popup.text("#preview");
+  expect(preview).toMatch(/^# Incident\n/);
+  expect(preview).not.toMatch(/INC0010001|localhost|Field changes/);
+  expect(await popup.text("#privacy-summary")).toMatch(/^Still included: 0 selected fields, .*work note.*can mention names or values/);
+  expect(await popup.evaluate("document.querySelector('[data-kind=field_change] input').disabled")).toBe(true);
+  await info.attach("privacy", { body: await popup.screenshot(), contentType: "image/png" });
+
+  popup = await extension.openPopup();
+  await expect.poll(() => popup.evaluate("document.querySelector('#privacy').checked")).toBe(true);
 });

@@ -1,18 +1,76 @@
-import { deepElements, isHidden, readText, singleLine } from "../../dom.ts";
+import { composedParent, deepElements, isHidden, readText, singleLine } from "../../dom.ts";
 
 const TAB = "[role='tab'], .now-tab";
 const isSelected = (tab: Element) => tab.getAttribute("aria-selected") === "true" || tab.classList.contains("is-selected");
+const titleOf = (tab: Element) => singleLine(readText(tab));
+
+export interface FormTab {
+  details: HTMLElement;
+  /** Title of the tab that is open instead. */
+  openTitle: string;
+}
+interface Strip {
+  el: Element;
+  details: HTMLElement;
+  selected: Element;
+}
+
+/** Tab strips on screen that have a Details tab and an open tab. English only. */
+function detailStrips(doc: Document): Strip[] {
+  const strips = new Map<Element, Element[]>();
+  for (const el of deepElements(doc)) {
+    if (!el.matches(TAB) || isHidden(el) || !el.getBoundingClientRect().width) continue;
+    const strip = el.closest("[role='tablist']") ?? el.parentElement ?? el;
+    strips.set(strip, [...(strips.get(strip) ?? []), el]);
+  }
+  return [...strips].flatMap(([el, tabs]) => {
+    const details = tabs.find((tab) => /^details$/i.test(titleOf(tab)));
+    const selected = tabs.find(isSelected);
+    return details && selected ? [{ el, details: details as HTMLElement, selected }] : [];
+  });
+}
+
+const isInside = (el: Element, ancestor: Element) => {
+  for (let node: Element | null = el; node; node = composedParent(node)) if (node === ancestor) return true;
+  return false;
+};
+
+/** Left and right edges of whatever takes up space among `els`. */
+function span(els: Element[]): [number, number] | null {
+  const boxes = els.map((el) => el.getBoundingClientRect()).filter(({ width }) => width > 0);
+  return boxes.length ? [Math.min(...boxes.map((b) => b.left)), Math.max(...boxes.map((b) => b.right))] : null;
+}
 
 /**
- * The record's Details tab, if it is showing but another tab is open. The form may not exist until
- * this tab is first opened, and other tabs can have a few fields of their own. English only.
+ * Whether `strip` is what switches the panel these fields are in. The page says so if the open tab
+ * names its panel. Otherwise a strip comes before its panel and shares its width, unlike the tabs of
+ * a side panel. Vertical positions are no help, because the form scrolls and the strip may not.
  */
-export function unopenedDetailsTab(doc: Document): HTMLElement | null {
-  const tabs = [...deepElements(doc)].filter((el) => el.matches(TAB) && !isHidden(el) && el.getBoundingClientRect().width > 0);
-  const details = tabs.filter((tab) => /^details$/i.test(singleLine(readText(tab))));
-  // With more than one, there is no telling which belongs to the record on screen.
-  if (details.length !== 1 || isSelected(details[0]!)) return null;
-  const strip = details[0]!.closest("[role='tablist']") ?? details[0]!.getRootNode();
-  const otherIsOpen = tabs.some((tab) => (tab.closest("[role='tablist']") ?? tab.getRootNode()) === strip && isSelected(tab));
-  return otherIsOpen ? (details[0] as HTMLElement) : null;
+function governs(strip: Strip, form: Element, shells: Element[], position: Map<Element, number>): boolean {
+  const root = strip.selected.getRootNode() as Document | ShadowRoot;
+  const panelId = strip.selected.getAttribute("aria-controls");
+  const panel = panelId ? root.getElementById(panelId) : null;
+  if (panel) return isInside(shells[0]!, panel);
+  if (form !== form.ownerDocument.body && isInside(strip.el, form)) return false;
+  if (position.get(strip.el)! > position.get(shells[0]!)!) return false;
+  const [tabs, fields] = [span([strip.el, strip.selected, strip.details]), span([form === form.ownerDocument.body ? shells[0]! : form, ...shells])];
+  return !!tabs && !!fields && tabs[0] < fields[1] && fields[0] < tabs[1];
+}
+
+const unopened = (strip: Strip | undefined): FormTab | null =>
+  strip && strip.selected !== strip.details ? { details: strip.details, openTitle: titleOf(strip.selected) } : null;
+
+/** The Details tab of the record these fields belong to, if a different tab of that record is open. */
+export function detailsTabFor(doc: Document, form: Element, shells: Element[]): FormTab | null {
+  const strips = detailStrips(doc);
+  if (!strips.length) return null;
+  const position = new Map([...deepElements(doc)].map((el, i) => [el, i]));
+  // Records can be nested. The last strip before the form is the innermost.
+  return unopened(strips.filter((strip) => governs(strip, form, shells, position)).at(-1));
+}
+
+/** For a page with no fields at all: its Details tab, provided there is only one it could be. */
+export function onlyDetailsTab(doc: Document): FormTab | null {
+  const strips = detailStrips(doc);
+  return strips.length === 1 ? unopened(strips[0]) : null;
 }

@@ -36,7 +36,7 @@ function serve(port: chrome.runtime.Port): () => void {
       snapshot,
       visible: window.innerWidth > 0 && window.innerHeight > 0,
       hint: window === window.top ? emptyPageHint(document) : null,
-      canOpenForm: !snapshot && !!unopenedFormTab(document),
+      canOpenForm: (!snapshot || !!snapshot.partial) && !!unopenedFormTab(document),
       loadingRest: loading !== null,
     };
   };
@@ -86,7 +86,8 @@ function serve(port: chrome.runtime.Port): () => void {
     const { signal } = loading;
     send();
     try {
-      await loadRest(document, () => !signal.aborted && send(), signal);
+      const reachedEnd = await loadRest(document, () => !signal.aborted && send(), signal);
+      if (reachedEnd && snapshot?.activity.listing) snapshot.activity.listing.reachedEnd = true;
     } finally {
       loading = null;
       if (!signal.aborted) send();

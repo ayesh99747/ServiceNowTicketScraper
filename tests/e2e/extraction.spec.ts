@@ -105,7 +105,7 @@ test.describe("warns that history may be incomplete", () => {
     ["stated count", stream(one, { header: "<h3>Activities: 12</h3>" }), /reports 12 activity entries but only 1 loaded/],
     ["display limit", stream(one.repeat(250)), /default display limit of 250/],
     ["page filter", stream(one + card({ body: "y", style: "display:none" })), /1 activity entry is hidden/],
-    ["gap after creation", stream(one), /created on 2026-01-01/, text("incident.sys_created_on", "Created", "2026-01-01 08:00:00")],
+    ["gap after creation", stream(one), /^(?!.*2026-01-01).*created more than a day before/, text("incident.sys_created_on", "Created", "2026-01-01 08:00:00")],
   ];
   for (const [name, activity, expected, fields] of cases) {
     test(name, async ({ page }) => {

@@ -25,7 +25,10 @@
       <div id="notice" class="notice" hidden>
         <ul id="warnings" aria-label="Warnings" aria-live="polite"></ul>
         <button type="button" id="load-rest" title="Scrolls through the record on the page, then returns to where you were">Load the rest</button>
+        <button type="button" id="open-details-notice">Open Details</button>
       </div>
+
+      <p id="privacy-summary" class="privacy" role="status" hidden></p>
 
       <div class="columns">
         <section class="choices" aria-label="What to include">
@@ -40,6 +43,7 @@
             <fieldset>
               <legend>Options</legend>
               <label class="choice"><input type="checkbox" id="include-empty" /><span>Include empty fields</span></label>
+              <label class="choice"><input type="checkbox" id="privacy" aria-describedby="privacy-help" /><span>Privacy mode</span><span id="privacy-help" class="value">Leaves out the record's number, link and field changes</span></label>
               <label class="choice"><input type="checkbox" id="include-link" /><span>Include link to record</span></label>
             </fieldset>
           </div>

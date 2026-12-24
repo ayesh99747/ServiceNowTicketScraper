@@ -1,8 +1,7 @@
-import { resolveChronology } from "../../../shared/chronology.ts";
 import type { ActivityEntry, ActivityHistory, ActivityKind } from "../../../shared/types.ts";
 import { deepElements, frameBody, isHidden, readText, singleLine } from "../../dom.ts";
-import { creationGapWarning, entryLimitWarning, plural, UNCERTAIN_ORDER } from "../history.ts";
 import { JournalLabels } from "../journals.ts";
+import { buildHistory } from "./history.ts";
 import { identityOf, isOnScreen, tagOf, type WorkspaceRecord } from "./record.ts";
 
 /** Component names do not change with the user's language, unlike the label on the card. */
@@ -61,6 +60,7 @@ function readCard(tile: Element, card: Element, labels: JournalLabels): Activity
     ...[...deepElements(body)].filter((el) => el.tagName === "IFRAME").map((el) => frameBody(el)).map((b) => (b ? readText(b) : "")),
   ].filter(Boolean).join("\n\n");
 
+  const shortened = [...deepElements(card)].some((el) => el.tagName === "BUTTON" && /^(show|read|view) more$/i.test(singleLine(el.textContent)));
   return {
     kind: TILE_KINDS[tagOf(tile)] ?? labels.kindOf(label) ?? "other",
     label: label || "Activity",
@@ -68,7 +68,26 @@ function readCard(tile: Element, card: Element, labels: JournalLabels): Activity
     timestamp: readTimestamp(card),
     text,
     changes: [],
+    ...(shortened && { shortened }),
   };
+}
+
+/** Whether the list is much taller than the entries in it, which means it is holding space for others. */
+function isWindowed(tiles: Element[]): boolean {
+  const list = tiles[0]?.parentElement?.getBoundingClientRect();
+  if (!list) return false;
+  const boxes = tiles.map((tile) => tile.getBoundingClientRect());
+  const filled = Math.max(...boxes.map((b) => b.bottom)) - Math.min(...boxes.map((b) => b.top));
+  return list.height - filled > 2 * Math.max(...boxes.map((b) => b.height));
+}
+
+/** The number of entries the stream says it has, or 0 if it does not say. */
+export function statedTotal(stream: Element): number {
+  for (const el of deepElements(stream)) {
+    const count = !el.children.length && /^(\d+) total activit(?:y|ies)\.?$/i.exec(singleLine(el.textContent))?.[1];
+    if (count) return Number(count);
+  }
+  return 0;
 }
 
 export function extractActivity(record: WorkspaceRecord, createdOn: string): ActivityHistory {
@@ -78,29 +97,11 @@ export function extractActivity(record: WorkspaceRecord, createdOn: string): Act
   }
   const labels = journalLabels(record);
   const tiles = tilesIn(stream);
-  const loaded = tiles.flatMap((tile) => {
+  const entries = tiles.flatMap((tile) => {
     const card = cardOf(tile);
-    return card ? [{ card, entry: readCard(tile, card, labels) }] : [];
+    return card ? [readCard(tile, card, labels)] : [];
   });
-  const chronology = resolveChronology(loaded.map(({ entry }) => entry.timestamp));
-  const entries = chronology.order.map((i) => loaded[i]!.entry);
-
   const parts = [...deepElements(stream)];
-  const stated = parts
-    .filter((el) => !el.children.length)
-    .map((el) => /^(\d+) total activit(?:y|ies)\.?$/i.exec(singleLine(el.textContent))?.[1])
-    .find(Boolean);
-  const total = Math.max(tiles.length, Number(stated ?? 0));
-  const unread = total - loaded.length;
   const loading = parts.some((el) => el.matches("now-loader, [aria-busy='true']") && !isHidden(el, stream));
-
-  const warnings: string[] = [];
-  if (loading) warnings.push("The activity stream is still loading.");
-  if (unread) warnings.push(`${loaded.length} of ${plural(total, "activity entry", "activity entries")} loaded. The rest are missing from this export.`);
-  const shortened = loaded.filter(({ card }) => [...deepElements(card)].some((el) => el.tagName === "BUTTON" && /^(show|read|view) more$/i.test(singleLine(el.textContent)))).length;
-  if (shortened) warnings.push(`${plural(shortened, "entry is", "entries are")} shortened on the page. Expand all posts there to be sure of the full text.`);
-  warnings.push(...entryLimitWarning(total));
-  if (!unread) warnings.push(...creationGapWarning(entries[0]?.timestamp ?? "", createdOn, chronology.format));
-  if (!chronology.certain) warnings.push(UNCERTAIN_ORDER);
-  return { present: true, loading, unread, entries, warnings };
+  return buildHistory(entries, { stated: statedTotal(stream), listed: tiles.length, unloaded: tiles.length - entries.length, windowed: isWindowed(tiles) }, loading, createdOn);
 }
