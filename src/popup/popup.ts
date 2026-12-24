@@ -1,8 +1,8 @@
+import { loadPins, savePins, selectPopulated } from "../shared/field-tools.ts";
 import { includedEntries, includedFields, recordWarnings, renderMarkdown } from "../shared/markdown.ts";
 import {
   defaultPreferences,
   includesActivity,
-  isSelected,
   isWithheldByPrivacy,
   loadPreferences,
   savePreferences,
@@ -13,11 +13,11 @@ import {
 import { applyPreset, capture, differs, loadPresets, type Preset, refresh, savePresets } from "../shared/presets.ts";
 import { defaultRedaction, loadRedaction, REDACTION_NOTE, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields } from "../shared/redact.ts";
 import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
+import { $, choice, element } from "./dom.ts";
+import { renderFieldList, setUpFieldList, showSelection } from "./field-list.ts";
 import { bestReport, readStructure, watchPage, type PageState } from "./page-connection.ts";
 import { renderPresets, setUpPresets } from "./preset-bar.ts";
 import { findingsIn, setUpRedaction, showFindings, showPreview, showRedactionSettings } from "./redaction-panel.ts";
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const ACTIVITY_NAMES: Record<ActivityKind, string> = {
   comment: "Comments (customer-facing)",
@@ -35,28 +35,12 @@ let sensitiveFields = new Set<string>();
 /** Values the user chose to leave in this record. Held in memory only. */
 let keptValues = new Set<string>();
 let keptFor = "";
+/** Names of the fields listed first on this table. */
+let pinned = new Set<string>();
 let markdown = "";
-let renderedFields = "";
 let loadingRest = false;
 let requestRest = () => {};
 let openForm: (() => void) | null = null;
-
-function element(tag: string, text = "", className = ""): HTMLElement {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  el.className = className;
-  return el;
-}
-
-function choice(label: string, checked: boolean, onToggle: (checked: boolean) => void): HTMLLabelElement {
-  const row = element("label", "", "choice") as HTMLLabelElement;
-  const box = document.createElement("input");
-  box.type = "checkbox";
-  box.checked = checked;
-  box.addEventListener("change", () => onToggle(box.checked));
-  row.append(box, element("span", label));
-  return row;
-}
 
 const activePreset = (current: TablePreferences) => presets.find(({ id }) => id === current.preset?.id) ?? null;
 const showPresets = (current: TablePreferences) => renderPresets({ presets, active: activePreset(current), edited: !!current.preset?.edited });
@@ -66,8 +50,7 @@ function replaceChoices(next: TablePreferences): void {
   if (!record) return;
   prefs = next;
   void savePreferences(record.table, next);
-  renderedFields = "";
-  renderRecord(record, next);
+  renderRecord(record, next, true);
 }
 
 function update(change: (prefs: TablePreferences) => TablePreferences): void {
@@ -77,6 +60,7 @@ function update(change: (prefs: TablePreferences) => TablePreferences): void {
   if (preset) prefs = { ...prefs, preset: { id: preset.id, edited: differs(prefs, preset, record.fields) } };
   void savePreferences(record.table, prefs);
   showPresets(prefs);
+  showSelection(prefs);
   renderOutput();
 }
 
@@ -95,45 +79,20 @@ function toggleSensitive(name: string): void {
   if (!sensitiveFields.delete(name)) sensitiveFields.add(name);
   void saveSensitiveFields(record.table, sensitiveFields);
   renderFields(prefs, record.fields);
-  $("fields").querySelector<HTMLElement>(`[data-field="${CSS.escape(name)}"] .mark`)?.focus();
   renderOutput();
 }
 
-function fieldChoice(field: ExtractedField, current: TablePreferences): HTMLElement {
-  const row = choice(field.label, isSelected(current, field.name), (on) => update((p) => setSelected(p, field.name, on)));
-  row.dataset.field = field.name;
-  row.title = field.name;
-  if (redaction.enabled && redaction.kinds.sensitive) {
-    const marked = sensitiveFields.has(field.name);
-    const button = element("button", marked ? "Sensitive" : "Mark sensitive", "mark") as HTMLButtonElement;
-    button.type = "button";
-    button.setAttribute("aria-pressed", String(marked));
-    button.setAttribute("aria-label", `${field.label}: ${marked ? "sensitive" : "mark sensitive"}`);
-    button.addEventListener("click", () => toggleSensitive(field.name));
-    row.append(button);
-  }
-  row.append(element("span", field.value.replace(/\s+/g, " ").slice(0, 120) || (field.unread ? "Not loaded" : "Empty"), "value"));
-  return row;
+function togglePin(name: string): void {
+  if (!record || !prefs) return;
+  pinned = new Set(pinned);
+  if (!pinned.delete(name)) pinned.add(name);
+  void savePins(record.table, pinned);
+  renderFields(prefs, record.fields);
 }
 
-/** Rebuilds the checklist, but only when fields changed, so live updates do not disturb the user. */
-function renderFields(current: TablePreferences, fields: ExtractedField[]): void {
-  const key = JSON.stringify([fields, redaction.enabled && redaction.kinds.sensitive && [...sensitiveFields]]);
-  if (key === renderedFields) return;
-  renderedFields = key;
-
-  const scrolled = $("choices").scrollTop;
-  const focused = document.activeElement?.closest<HTMLElement>("[data-field]")?.dataset.field;
-  const groups = Map.groupBy(fields, (field) => field.section);
-  $("fields").replaceChildren(
-    ...[...groups].map(([section, members]) => {
-      const group = element("fieldset");
-      group.append(element("legend", section), ...members.map((field) => fieldChoice(field, current)));
-      return group;
-    }),
-  );
-  $("choices").scrollTop = scrolled;
-  if (focused) $("fields").querySelector<HTMLElement>(`[data-field="${CSS.escape(focused)}"] input`)?.focus();
+function renderFields(current: TablePreferences, fields: ExtractedField[], fresh = false): void {
+  const sensitive = redaction.enabled && redaction.kinds.sensitive ? sensitiveFields : null;
+  renderFieldList({ fields, prefs: current, pinned, sensitive }, fresh);
 }
 
 function renderActivity(current: TablePreferences, { activity }: RecordSnapshot): void {
@@ -202,7 +161,7 @@ function renderNotice(current: RecordSnapshot, choices: TablePreferences): void 
   button.textContent = loadingRest ? "Loading…" : "Load the rest";
 }
 
-function renderRecord(next: RecordSnapshot, current: TablePreferences): void {
+function renderRecord(next: RecordSnapshot, current: TablePreferences, fresh = false): void {
   const identity = `${next.table} ${next.url || next.displayValue}`;
   if (identity !== keptFor) keptValues = new Set();
   keptFor = identity;
@@ -213,7 +172,7 @@ function renderRecord(next: RecordSnapshot, current: TablePreferences): void {
   $("table").textContent = next.displayValue ? next.tableLabel : "";
 
   showPresets(current);
-  renderFields(current, next.fields);
+  renderFields(current, next.fields, fresh);
   renderActivity(current, next);
   $<HTMLInputElement>("include-empty").checked = current.includeEmpty;
   $<HTMLInputElement>("include-link").checked = current.includeLink;
@@ -242,23 +201,26 @@ async function onPageChange(state: PageState): Promise<void> {
     showMessage("No record found on this page", hint ?? "Open a single record, such as an incident. If it is still loading, it will appear here when it is ready.", "describe");
     return;
   }
+  let fresh = false;
   if (changedTable || !prefs) {
     prefs = null;
-    renderedFields = "";
     const stored = await loadPreferences(next.table);
     const saved = await loadPresets(next.table, stored.preset?.id);
     const protection = await loadRedaction(next.table);
+    const pins = await loadPins(next.table);
     // A newer report may have arrived while loading. It rendered nothing, so carry on with it.
     if ((record as RecordSnapshot | null)?.table !== next.table) return;
     if (!prefs) {
       presets = saved;
       redaction = protection.settings;
       sensitiveFields = protection.sensitiveFields;
+      pinned = pins;
       showRedactionSettings(redaction);
       prefs = refresh(stored, saved);
+      fresh = true;
     }
   }
-  renderRecord(record ?? next, prefs);
+  renderRecord(record ?? next, prefs, fresh);
 }
 
 async function copy(): Promise<void> {
@@ -279,11 +241,6 @@ async function copyStructure(tabId: number): Promise<void> {
   } catch {
     status.textContent = "Copy failed. Reload the page and try again.";
   }
-}
-
-function selectAll(selected: boolean): void {
-  update((p) => setAllSelected(p, selected));
-  for (const box of $("fields").querySelectorAll("input")) box.checked = selected;
 }
 
 setUpRedaction({
@@ -335,8 +292,14 @@ setUpPresets({
   },
 });
 
-$("select-all").addEventListener("click", () => selectAll(true));
-$("deselect-all").addEventListener("click", () => selectAll(false));
+setUpFieldList({
+  select: (names, on) => update((p) => names.reduce((next, name) => setSelected(next, name, on), p)),
+  selectAll: (on) => update((p) => setAllSelected(p, on)),
+  selectPopulated: (fields) => update((p) => selectPopulated(p, fields)),
+  togglePin,
+  toggleSensitive,
+});
+
 $<HTMLInputElement>("include-empty").addEventListener("change", (event) => {
   const includeEmpty = (event.target as HTMLInputElement).checked;
   update((p) => ({ ...p, includeEmpty }));

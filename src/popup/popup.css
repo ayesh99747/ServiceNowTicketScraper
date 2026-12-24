@@ -50,11 +50,15 @@ footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); backgro
 #preset-form .row { margin-top: 4px; }
 #preset-problem { margin: 4px 0 0; color: var(--warn-text); }
 #preset-problem:empty { display: none; }
-.toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
-.toolbar span { margin-right: auto; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.toolbar input, .toolbar select { min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
+.toolbar input { flex: 1 1 120px; }
+.toolbar select { flex: none; width: 128px; }
+#no-fields { margin: 0; padding: 12px 14px; }
 
 fieldset { min-width: 0; margin: 0; padding: 0 0 6px; border: 0; }
 legend { padding: 10px 14px 3px; font-size: 12px; font-weight: 650; color: var(--muted); }
+legend:has(.choice) { width: 100%; padding: 7px 0 0; }
 .choice { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; align-items: start; padding: 3px 14px; cursor: pointer; }
 .choice:hover { background: var(--panel); }
 .choice input { margin: 3px 0 0; accent-color: var(--accent); }
@@ -80,7 +84,10 @@ legend { padding: 10px 14px 3px; font-size: 12px; font-weight: 650; color: var(-
 .formats textarea { display: block; width: 100%; margin: 3px 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: 12px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
 .formats .muted { font-size: 12px; }
 mark { border-radius: 3px; background: var(--warn-bg); color: var(--warn-text); }
-.choice .mark { grid-column: 3; grid-row: 1; align-self: start; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; }
+.choice .tools { display: flex; grid-column: 3; grid-row: 1; gap: 8px; }
+.choice .pin { padding: 0; border: 0; background: none; color: var(--muted); font-size: 14px; line-height: 18px; }
+.choice .pin:hover, .choice .pin[aria-pressed="true"] { color: var(--accent); }
+.choice .mark { padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; }
 .choice .mark:hover { text-decoration: underline; }
 .choice .mark[aria-pressed="true"] { color: var(--warn-text); font-weight: 550; }
 

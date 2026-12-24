@@ -1,7 +1,6 @@
 import { KINDS, type Kind } from "../shared/detect.ts";
 import { parseDomains, parsePatterns, type Finding, type RedactionSettings } from "../shared/redact.ts";
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+import { $ } from "./dom.ts";
 
 const KIND_NAMES: Record<Kind, string> = {
   sensitive: "Fields you marked sensitive",

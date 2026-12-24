@@ -1,6 +1,5 @@
 import { MAX_NAME_LENGTH, nameProblem, type Preset } from "../shared/presets.ts";
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+import { $ } from "./dom.ts";
 
 export interface PresetActions {
   /** Null when the user stops using a preset, which selects everything again. */

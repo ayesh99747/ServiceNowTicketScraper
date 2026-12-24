@@ -397,3 +397,95 @@ test("suggests redactions, lets the user review them, and copies the result", as
   expect(JSON.parse(stored)["sensitive:problem"]).toBeUndefined();
   expect(stored).not.toMatch(/INC0010001|Abel|example\.com/);
 });
+
+test("searches, filters, pins and selects fields by section", async ({ extension }, info) => {
+  const { page } = extension;
+  const open = async () => {
+    await page.goto(`${extension.url}/incident.do`);
+    const popup = await extension.openPopup();
+    await expect.poll(() => popup.text("#title")).toBe("INC0010001");
+    return popup;
+  };
+  let popup = await open();
+  const set = (selector: string, value: string) =>
+    popup.evaluate(`{ const el = document.querySelector("${selector}"); el.value = "${value}"; el.dispatchEvent(new Event(el.matches("select") ? "change" : "input")); }`);
+  const listed = () => popup.evaluate<string[]>("[...document.querySelectorAll('#fields [data-field]')].map((row) => row.dataset.field)");
+  const count = () => popup.text("#field-count");
+  const wholeSection = (name: string) => `[data-section="section:${name}"] legend input`;
+  const box3 = (name: string) => popup.evaluate(`{ const b = document.querySelector('${wholeSection(name)}'); b.indeterminate ? "some" : b.checked ? "all" : "none" }`);
+
+  // A search limits what the buttons change, but not what is exported. The list must not jump meanwhile.
+  const top = () => popup.evaluate<number>("document.querySelector('#choices').getBoundingClientRect().top");
+  const unfiltered = await top();
+  await set("#field-search", "descr");
+  expect(await listed()).toEqual(["short_description", "description"]);
+  expect(await popup.text("#preview")).toContain("Caller");
+  expect(await popup.text("#deselect-all")).toBe("Deselect shown");
+  expect(await top()).toBe(unfiltered);
+  await info.attach("search", { body: await popup.screenshot(), contentType: "image/png" });
+  await popup.click("#deselect-all");
+  expect(await count()).toBe("8 of 10 fields");
+  await set("#field-search", "nothing like it");
+  expect(await popup.text("#no-fields")).toBe("No fields match your search.");
+  expect(await popup.evaluate(`{
+    const event = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    document.querySelector("#field-search").dispatchEvent(event);
+    event.defaultPrevented && document.querySelector("#field-search").value === ""
+  }`)).toBe(true);
+  expect((await listed()).length).toBe(10);
+
+  // Sections
+  expect(await box3("Incident")).toBe("some");
+  await popup.click(wholeSection("Incident"));
+  expect([await box3("Incident"), await count()]).toEqual(["all", "10 of 10 fields"]);
+  await popup.click(wholeSection("Incident"));
+  expect([await box3("Incident"), await box3("Closure Information"), await count()]).toEqual(["none", "all", "3 of 10 fields"]);
+
+  // Selected only: a field just unticked stays until the view is chosen again.
+  await set("#field-view", "selected");
+  expect(await listed()).toEqual(["watch_list", "knowledge", "duration"]);
+  await popup.click(box("knowledge"));
+  expect(await count()).toBe("2 of 10 fields");
+  expect(await listed()).toContain("knowledge");
+  await set("#field-view", "all");
+  await set("#field-view", "selected");
+  expect(await listed()).toEqual(["watch_list", "duration"]);
+  await set("#field-view", "unloaded");
+  expect(await popup.text("#no-fields")).toBe("Every field on this form has been loaded.");
+  await set("#field-view", "all");
+
+  // Channel is the only empty field.
+  await popup.click("#select-populated");
+  expect(await count()).toBe("9 of 10 fields");
+  expect(await popup.evaluate(`document.querySelector('${box("contact_type")}').checked`)).toBe(false);
+
+  // Pins move a field up without changing the export, and are remembered.
+  const before = await popup.text("#preview");
+  await popup.evaluate(`{ const pin = document.querySelector('[data-field="duration"] .pin'); pin.focus(); pin.click(); }`);
+  expect((await listed())[0]).toBe("duration");
+  expect(await popup.evaluate("document.activeElement.matches('[data-field=\"duration\"] .pin')")).toBe(true);
+  expect(await popup.text("#preview")).toBe(before);
+  expect(await count()).toBe("9 of 10 fields");
+  await popup.click("#redact");
+  await info.attach("pinned", { body: await popup.screenshot(), contentType: "image/png" });
+  popup = await open();
+  expect((await listed())[0]).toBe("duration");
+  expect(JSON.parse(await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)"))["pinned:incident"]).toEqual(["duration"]);
+  await popup.click('[data-field="duration"] .pin');
+  expect((await listed())[0]).toBe("number");
+});
+
+test("lists the fields a workspace has not loaded", async ({ extension }) => {
+  await extension.page.goto(`${extension.url}${WORKSPACE_PATH}`);
+  const popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#title")).toBe("INC0020002");
+  await popup.evaluate(`{ const view = document.querySelector("#field-view"); view.value = "unloaded"; view.dispatchEvent(new Event("change")); }`);
+  const values = () => popup.evaluate<string[]>("[...document.querySelectorAll('#fields .value')].map((el) => el.innerText)");
+  const unloaded = await values();
+  expect(unloaded.length).toBeGreaterThan(0);
+  expect(new Set(unloaded)).toEqual(new Set(["Not loaded"]));
+  expect(await popup.text("#view-unloaded")).toBe(`Not loaded (${unloaded.length})`);
+  await popup.click("#load-rest");
+  await expect.poll(values, { timeout: 12_000 }).toEqual([]);
+  expect(await popup.text("#no-fields")).toBe("Every field on this form has been loaded.");
+});

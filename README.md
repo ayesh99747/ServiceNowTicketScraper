@@ -27,6 +27,20 @@ After rebuilding, click the reload arrow on the extension's card.
 
 The popup updates while it is open if the page is still loading. Clicking on the page closes it, so load older activity first and then reopen it.
 
+### Finding fields
+
+Large forms are easier to handle with the controls above the checklist:
+
+- **Search** matches a field's label, technical name or section. Several words must all match, so `closure notes` narrows quickly.
+- **Selected only** lists what will be exported. **Not loaded** lists fields a workspace has not loaded yet, which **Load the rest** can fetch.
+- **Select populated** selects the fields that have a value on this record and deselects the empty ones. Fields that are not loaded stay as they were.
+- **The checkbox next to a section's name** selects or deselects the whole section.
+- **The star next to a field** pins it to the top of the list. Each table has its own pins. They do not change what is selected, the order of the export, or your presets.
+
+Searching and filtering only change what is listed. A selected field is still exported while it is hidden. While the list is filtered, the buttons and section checkboxes apply only to the fields showing. A pinned field moves out of its section, so the section's checkbox does not affect it.
+
+Selections are remembered for the table, including those made by **Select populated**. A field that was empty then stays deselected on the next record, even if it has a value there. Click **Select populated** again on that record to include it.
+
 ### Presets
 
 A preset saves the selected fields, activity types and options under a name, for example "Customer response" with the descriptions and customer-facing comments, or "Troubleshooting" with the description, configuration item and work notes.
@@ -112,7 +126,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | --- | --- |
 | `activeTab` | Read the current tab, only after you click the extension |
 | `scripting` | Run the reader in that tab and its frames |
-| `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
+| `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, pinned fields, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
 
 It asks for no access to specific sites, so it works on any instance address. As a result it cannot read a record embedded in a page from a different domain. Open the record directly instead.
 
