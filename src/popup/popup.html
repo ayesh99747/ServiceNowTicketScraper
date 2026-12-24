@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Record to Markdown</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main id="message" class="message" role="status">
+      <h1 id="message-title">Reading the page…</h1>
+      <p id="message-body"></p>
+    </main>
+
+    <div id="record" class="record" hidden>
+      <header>
+        <h1 id="title"></h1>
+        <span id="table" class="muted"></span>
+      </header>
+      <ul id="warnings" class="warnings" aria-label="Warnings" aria-live="polite" hidden></ul>
+
+      <div class="columns">
+        <section class="choices" aria-label="What to include">
+          <div class="toolbar">
+            <span id="field-count"></span>
+            <button type="button" id="select-all" class="link">Select all</button>
+            <button type="button" id="deselect-all" class="link">Deselect all</button>
+          </div>
+          <div id="choices" class="scroll">
+            <div id="fields"></div>
+            <fieldset id="activity"></fieldset>
+            <fieldset>
+              <legend>Options</legend>
+              <label class="choice"><input type="checkbox" id="include-empty" /><span>Include empty fields</span></label>
+              <label class="choice"><input type="checkbox" id="include-link" /><span>Include link to record</span></label>
+            </fieldset>
+          </div>
+        </section>
+        <section class="output" aria-label="Preview">
+          <pre id="preview" class="scroll" tabindex="0" aria-label="Markdown preview"></pre>
+        </section>
+      </div>
+
+      <footer>
+        <span id="size" class="muted"></span>
+        <span id="status" role="status"></span>
+        <button type="button" id="copy" class="primary">Copy Markdown</button>
+      </footer>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

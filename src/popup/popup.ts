@@ -1,0 +1,196 @@
+import { includedEntries, renderMarkdown } from "../shared/markdown.ts";
+import {
+  isSelected,
+  loadPreferences,
+  savePreferences,
+  selectedFields,
+  setAllSelected,
+  setSelected,
+  type TablePreferences,
+} from "../shared/preferences.ts";
+import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
+import { bestReport, watchPage, type PageState } from "./page-connection.ts";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const ACTIVITY_NAMES: Record<ActivityKind, string> = {
+  comment: "Comments (customer-facing)",
+  work_note: "Work notes (internal)",
+  field_change: "Field changes",
+  email: "Emails",
+  other: "Other activity",
+};
+
+let record: RecordSnapshot | null = null;
+let prefs: TablePreferences | null = null;
+let markdown = "";
+let renderedFields = "";
+
+function element(tag: string, text = "", className = ""): HTMLElement {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  el.className = className;
+  return el;
+}
+
+function choice(label: string, checked: boolean, onToggle: (checked: boolean) => void): HTMLLabelElement {
+  const row = element("label", "", "choice") as HTMLLabelElement;
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = checked;
+  box.addEventListener("change", () => onToggle(box.checked));
+  row.append(box, element("span", label));
+  return row;
+}
+
+function update(change: (prefs: TablePreferences) => TablePreferences): void {
+  if (!record || !prefs) return;
+  prefs = change(prefs);
+  void savePreferences(record.table, prefs);
+  renderOutput();
+}
+
+function showMessage(title: string, body = ""): void {
+  $("record").hidden = true;
+  $("message").hidden = false;
+  $("message-title").textContent = title;
+  $("message-body").textContent = body;
+}
+
+function fieldChoice(field: ExtractedField, current: TablePreferences): HTMLElement {
+  const row = choice(field.label, isSelected(current, field.name), (on) => update((p) => setSelected(p, field.name, on)));
+  row.dataset.field = field.name;
+  row.title = field.name;
+  row.append(element("span", field.value.replace(/\s+/g, " ").slice(0, 120) || "Empty", "value"));
+  return row;
+}
+
+/** Rebuilds the checklist, but only when fields changed, so live updates do not disturb the user. */
+function renderFields(current: TablePreferences, fields: ExtractedField[]): void {
+  const key = JSON.stringify(fields);
+  if (key === renderedFields) return;
+  renderedFields = key;
+
+  const scrolled = $("choices").scrollTop;
+  const focused = document.activeElement?.closest<HTMLElement>("[data-field]")?.dataset.field;
+  const groups = Map.groupBy(fields, (field) => field.section);
+  $("fields").replaceChildren(
+    ...[...groups].map(([section, members]) => {
+      const group = element("fieldset");
+      group.append(element("legend", section), ...members.map((field) => fieldChoice(field, current)));
+      return group;
+    }),
+  );
+  $("choices").scrollTop = scrolled;
+  if (focused) $("fields").querySelector<HTMLElement>(`[data-field="${CSS.escape(focused)}"] input`)?.focus();
+}
+
+function renderActivity(current: TablePreferences, { activity }: RecordSnapshot): void {
+  const group = $("activity");
+  const kinds = (Object.keys(ACTIVITY_NAMES) as ActivityKind[])
+    .map((kind) => ({ kind, count: activity.entries.filter((entry) => entry.kind === kind).length }))
+    .filter(({ kind, count }) => count || kind === "comment" || kind === "work_note");
+  group.hidden = !activity.present;
+  const focused = document.activeElement?.closest<HTMLElement>("[data-kind]")?.dataset.kind;
+  group.replaceChildren(
+    element("legend", "Activity"),
+    ...kinds.map(({ kind, count }) => {
+      const row = choice(`${ACTIVITY_NAMES[kind]}: ${count}`, current.activity[kind], (on) =>
+        update((p) => ({ ...p, activity: { ...p.activity, [kind]: on } })),
+      );
+      row.dataset.kind = kind;
+      return row;
+    }),
+  );
+  if (focused) group.querySelector<HTMLElement>(`[data-kind="${focused}"] input`)?.focus();
+}
+
+function renderOutput(): void {
+  if (!record || !prefs) return;
+  markdown = renderMarkdown(record, prefs);
+  const preview = $("preview");
+  if (preview.textContent !== markdown) preview.textContent = markdown;
+  const chosen = selectedFields(prefs, record.fields).length;
+  const entries = includedEntries(record, prefs).length;
+  $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
+  $("size").textContent = `${markdown.length.toLocaleString()} characters, ${entries} activity ${entries === 1 ? "entry" : "entries"}`;
+  $("status").textContent = "";
+}
+
+function renderRecord(next: RecordSnapshot, current: TablePreferences): void {
+  $("message").hidden = true;
+  $("record").hidden = false;
+  $("title").textContent = next.displayValue || next.tableLabel;
+  $("table").textContent = next.displayValue ? next.tableLabel : "";
+
+  const warnings = [...next.warnings, ...next.activity.warnings];
+  $("warnings").hidden = !warnings.length;
+  $("warnings").replaceChildren(...warnings.map((warning) => element("li", warning)));
+
+  renderFields(current, next.fields);
+  renderActivity(current, next);
+  $<HTMLInputElement>("include-empty").checked = current.includeEmpty;
+  $<HTMLInputElement>("include-link").checked = current.includeLink;
+  renderOutput();
+}
+
+async function onPageChange(state: PageState): Promise<void> {
+  if (state.kind === "no-access") {
+    record = null;
+    showMessage("This page can't be read", "Open a ServiceNow record in this tab, then click the extension again.");
+    return;
+  }
+  const next = bestReport(state.reports)?.snapshot ?? null;
+  const changedTable = next?.table !== record?.table;
+  record = next;
+  if (!next) {
+    const unsupported = state.reports.find((report) => report.unsupportedInterface)?.unsupportedInterface;
+    if (unsupported) {
+      showMessage(`${unsupported} isn't supported yet`, "Open this record in the classic form to copy it.");
+    } else {
+      showMessage("No record found on this page", "Open a single record, such as an incident, in the classic form. If it is still loading, it will appear here when it is ready.");
+    }
+    return;
+  }
+  if (changedTable || !prefs) {
+    prefs = null;
+    renderedFields = "";
+    const loaded = await loadPreferences(next.table);
+    // A newer report may have arrived while loading. It rendered nothing, so carry on with it.
+    if ((record as RecordSnapshot | null)?.table !== next.table) return;
+    prefs ??= loaded;
+  }
+  renderRecord(record ?? next, prefs);
+}
+
+async function copy(): Promise<void> {
+  const status = $("status");
+  try {
+    await navigator.clipboard.writeText(markdown);
+    status.textContent = "Copied to clipboard";
+  } catch {
+    status.textContent = "Copy failed. Select the preview text and copy it.";
+  }
+}
+
+function selectAll(selected: boolean): void {
+  update((p) => setAllSelected(p, selected));
+  for (const box of $("fields").querySelectorAll("input")) box.checked = selected;
+}
+
+$("select-all").addEventListener("click", () => selectAll(true));
+$("deselect-all").addEventListener("click", () => selectAll(false));
+$<HTMLInputElement>("include-empty").addEventListener("change", (event) => {
+  const includeEmpty = (event.target as HTMLInputElement).checked;
+  update((p) => ({ ...p, includeEmpty }));
+});
+$<HTMLInputElement>("include-link").addEventListener("change", (event) => {
+  const includeLink = (event.target as HTMLInputElement).checked;
+  update((p) => ({ ...p, includeLink }));
+});
+$("copy").addEventListener("click", () => void copy());
+
+void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+  if (tab?.id === undefined) showMessage("This page can't be read");
+  else watchPage(tab.id, (state) => void onPageChange(state));
+});
