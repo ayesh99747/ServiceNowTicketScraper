@@ -22,7 +22,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; }
 .record { display: flex; flex-direction: column; height: 580px; }
 header, footer { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
 header { align-items: baseline; }
-footer { border-top: 1px solid var(--line); }
+/* Chrome shortens the popup in a small window. Sticking keeps the Copy button in reach. */
+footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); background: var(--bg); }
 #status { margin-left: auto; color: var(--accent); font-weight: 550; }
 
 .warnings { max-height: 96px; margin: 0; padding: 7px 14px 7px 30px; overflow: auto; background: var(--warn-bg); color: var(--warn-text); }
