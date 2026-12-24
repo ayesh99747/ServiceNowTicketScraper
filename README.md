@@ -33,11 +33,13 @@ A preset saves the selected fields, activity types and options under a name, for
 
 1. Tick what the preset should include, starting from **Deselect all** if it is only a few fields.
 2. Click **Save as new** and name it.
-3. From then on, pick it from the **Preset** list, on any table.
+3. From then on, pick it from the **Preset** list on any record from the same table. Each table has its own presets, so incidents and problems can each have a "Customer response".
 
-If you change something while using a preset, it is marked "Edited". **Save changes** updates the preset everywhere it is in use, or **Save as new** keeps both. **Undo changes** goes back to the preset.
+If you change something while using a preset, it is marked "Edited". **Save changes** updates the preset, or **Save as new** keeps both. **Undo changes** goes back to the preset.
 
-A preset includes only the fields it was saved with, so a field it has never seen is left out. If a table lacks one of its fields, that field is skipped. The exception is a preset saved with every field selected, which always includes every field.
+A preset includes only the fields it was saved with, so a field it has never seen is left out. If a record's form lacks one of its fields, that field is skipped. The exception is a preset saved with every field selected, which always includes every field.
+
+With **No preset**, everything is selected and the options are back to their defaults, including Privacy mode, which is off. Picking it, or deleting the preset in use, resets your choices to that. Anything you untick afterwards is remembered for the table as usual.
 
 ### Workspaces
 

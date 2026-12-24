@@ -206,7 +206,7 @@ test("privacy mode leaves out the identifier and field changes, and says what re
   await expect.poll(() => popup.evaluate("document.querySelector('#privacy').checked")).toBe(true);
 });
 
-test("saves presets and uses them on any table", async ({ extension }, info) => {
+test("saves presets separately for each table", async ({ extension }, info) => {
   const { page } = extension;
   const kind = (name: string) => `[data-kind="${name}"] input`;
   const open = async (table: string) => {
@@ -260,19 +260,21 @@ test("saves presets and uses them on any table", async ({ extension }, info) => 
   expect(await popup.text("#preview")).toContain("customer-facing");
   await info.attach("preset-active", { body: await popup.screenshot(), contentType: "image/png" });
 
-  // Another table starts with its own choices, and can use the same presets.
+  // Presets belong to one table, so another can have a different one of the same name.
   popup = await open("problem");
-  expect(await shown(popup)).toBe("No preset");
-  await choose(popup, "Customer response");
+  expect(await shown(popup)).toBe("No presets yet");
+  await popup.click("#include-link");
+  await popup.click("#preset-create");
+  await name(popup, "Customer response");
+  await expect.poll(() => shown(popup)).toBe("Customer response");
+
+  popup = await open("incident");
+  expect(await shown(popup)).toBe("Customer response");
+  expect(await popup.text("#field-count")).toBe("1 of 10 fields");
+  expect(await popup.text("#preview")).not.toContain("**Link:**");
   await popup.click("#include-link");
   await popup.click("#preset-update");
   await expect.poll(() => shown(popup)).toBe("Customer response");
-
-  // The incident follows the updated preset, and has not lost the field that problems lack.
-  popup = await open("incident");
-  expect(await shown(popup)).toBe("Customer response");
-  expect(await popup.text("#preview")).toContain("**Link:**");
-  expect(await popup.text("#preview")).toContain("**Short description:**");
 
   await popup.click("#preset-rename");
   await name(popup, "Reply");
@@ -283,9 +285,43 @@ test("saves presets and uses them on any table", async ({ extension }, info) => 
   await popup.click("#preset-delete");
   await popup.click("#preset-confirm");
   await expect.poll(() => shown(popup)).toBe("No preset");
-  expect(await popup.text("#field-count")).toBe("1 of 10 fields");
+  expect(await popup.text("#field-count")).toBe("10 of 10 fields");
+
+  await choose(popup, "Troubleshooting");
+  expect(await popup.text("#field-count")).toBe("2 of 10 fields");
+  await choose(popup, "No preset");
+  expect(await popup.text("#field-count")).toBe("10 of 10 fields");
+  expect(await popup.evaluate("[...document.querySelectorAll('#activity input')].every((box) => box.checked)")).toBe(true);
+  // What is unticked without a preset still carries over to the next record.
+  await popup.click(box("state"));
+  popup = await open("incident");
+  expect(await shown(popup)).toBe("No preset");
+  expect(await popup.text("#field-count")).toBe("9 of 10 fields");
 
   const stored = await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)");
-  expect(JSON.parse(stored).presets.map((p: { name: string }) => p.name)).toEqual(["Troubleshooting"]);
+  const names = (table: string) => JSON.parse(stored)[`presets:${table}`].map((p: { name: string }) => p.name);
+  expect([names("incident"), names("problem")]).toEqual([["Troubleshooting"], ["Customer response"]]);
   expect(stored).not.toMatch(/INC0010001|Abel|In Progress|localhost/);
+});
+
+test("keeps presets from when all tables shared one list", async ({ extension }) => {
+  const { page } = extension;
+  await page.goto(`${extension.url}/incident.do`);
+  let popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#title")).toBe("INC0010001");
+  await popup.evaluate(`(async () => {
+    const activity = { comment: true, work_note: true, field_change: true, email: true, other: true };
+    const preset = (id) => ({ id, name: id, fields: ["state"], activity, includeEmpty: false, includeLink: false, privacy: false });
+    await chrome.storage.local.set({ presets: [preset("one"), preset("two")], "table:incident": { selectByDefault: false, exceptions: { state: true }, preset: { id: "one", edited: false } } });
+  })()`);
+  const options = () => popup.evaluate<string[]>("[...document.querySelector('#preset').options].map((o) => o.text)");
+
+  await page.goto(`${extension.url}/problem.do`);
+  popup = await extension.openPopup();
+  await expect.poll(options).toEqual(["No presets yet"]);
+  await page.goto(`${extension.url}/incident.do`);
+  popup = await extension.openPopup();
+  await expect.poll(options).toEqual(["No preset", "one", "two"]);
+  expect(await popup.evaluate("document.querySelector('#preset').value")).toBe("one");
+  expect(await popup.evaluate("chrome.storage.local.get('presets')")).toEqual({});
 });

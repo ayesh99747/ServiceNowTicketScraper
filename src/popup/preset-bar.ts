@@ -3,7 +3,7 @@ import { MAX_NAME_LENGTH, nameProblem, type Preset } from "../shared/presets.ts"
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export interface PresetActions {
-  /** Null when the user stops using a preset. Their choices stay as they are. */
+  /** Null when the user stops using a preset, which selects everything again. */
   choose(id: string | null): void;
   create(name: string): Promise<void>;
   update(): Promise<void>;
@@ -42,7 +42,7 @@ function openForm(next: Mode): void {
   input.value = next === "rename" ? state.active!.name : "";
   $("preset-problem").textContent = "";
   $("preset-question").textContent =
-    next === "create" ? "Save the current choices as" : next === "rename" ? "New name" : `Delete “${state.active!.name}”? Your current choices stay as they are.`;
+    next === "create" ? "Save the current choices as" : next === "rename" ? "New name" : `Delete “${state.active!.name}”? Everything will be selected again.`;
   $("preset-confirm").textContent = next === "delete" ? "Delete" : next === "rename" ? "Rename" : "Save";
   $("preset-form").hidden = false;
   $("preset-actions").hidden = true;

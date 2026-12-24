@@ -2,7 +2,7 @@ import { defaultPreferences, isSelected, type TablePreferences } from "./prefere
 import type { ActivityKind, ExtractedField } from "./types.ts";
 
 /**
- * A named set of choices, usable on any table. Holds field names and toggles only, never values.
+ * A named set of choices for one table. Holds field names and toggles only, never values.
  *
  * Fields are listed by name, so one that a preset has never seen is left out rather than exported
  * by surprise. `null` means every field, for presets saved with everything selected.
@@ -54,7 +54,7 @@ export function differs(prefs: TablePreferences, preset: Preset, onForm: Extract
   );
 }
 
-/** Brings a table's saved choices up to date with presets changed or deleted since. */
+/** Drops a reference to a deleted preset, and reapplies one that was not edited. */
 export function refresh(prefs: TablePreferences, presets: Preset[]): TablePreferences {
   if (!prefs.preset) return prefs;
   const preset = presets.find(({ id }) => id === prefs.preset!.id);
@@ -69,14 +69,25 @@ export function nameProblem(name: string, presets: Preset[], ownId?: string): st
   return presets.some((preset) => preset.id !== ownId && preset.name.toLowerCase() === wanted) ? "A preset with this name already exists." : null;
 }
 
-const STORAGE_KEY = "presets";
+const storageKey = (table: string) => `presets:${table}`;
+/** Version 1.3.0 kept one list for all tables. */
+const SHARED_KEY = "presets";
 
-export async function loadPresets(): Promise<Preset[]> {
-  return ((await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY] as Preset[] | undefined) ?? [];
+/** `inUse` is the preset this table's saved choices came from, if any. */
+export async function loadPresets(table: string, inUse?: string): Promise<Preset[]> {
+  const key = storageKey(table);
+  const stored = await chrome.storage.local.get<Record<string, Preset[] | undefined>>([key, SHARED_KEY]);
+  const own = stored[key] ?? [];
+  const shared = stored[SHARED_KEY];
+  // The old list does not say where its presets were made. The first table found using one gets them all.
+  if (!shared?.some(({ id }) => id === inUse)) return own;
+  const all = await savePresets(table, [...own, ...shared]);
+  await chrome.storage.local.remove(SHARED_KEY);
+  return all;
 }
 
-export async function savePresets(presets: Preset[]): Promise<Preset[]> {
+export async function savePresets(table: string, presets: Preset[]): Promise<Preset[]> {
   const sorted = presets.toSorted((a, b) => a.name.localeCompare(b.name));
-  await chrome.storage.local.set({ [STORAGE_KEY]: sorted });
+  await chrome.storage.local.set({ [storageKey(table)]: sorted });
   return sorted;
 }

@@ -1,5 +1,6 @@
 import { includedEntries, includedFields, recordWarnings, renderMarkdown } from "../shared/markdown.ts";
 import {
+  defaultPreferences,
   includesActivity,
   isSelected,
   isWithheldByPrivacy,
@@ -211,12 +212,14 @@ async function onPageChange(state: PageState): Promise<void> {
   if (changedTable || !prefs) {
     prefs = null;
     renderedFields = "";
-    const [stored, saved] = await Promise.all([loadPreferences(next.table), loadPresets()]);
-    presets = saved;
-    const loaded = refresh(stored, saved);
+    const stored = await loadPreferences(next.table);
+    const saved = await loadPresets(next.table, stored.preset?.id);
     // A newer report may have arrived while loading. It rendered nothing, so carry on with it.
     if ((record as RecordSnapshot | null)?.table !== next.table) return;
-    prefs ??= loaded;
+    if (!prefs) {
+      presets = saved;
+      prefs = refresh(stored, saved);
+    }
   }
   renderRecord(record ?? next, prefs);
 }
@@ -250,32 +253,32 @@ setUpPresets({
   choose(id) {
     const preset = presets.find((candidate) => candidate.id === id);
     if (preset) replaceChoices(applyPreset(preset));
-    else if (prefs) replaceChoices({ ...prefs, preset: undefined });
+    else replaceChoices(defaultPreferences());
   },
   async create(name) {
     if (!record || !prefs) return;
     const preset = { id: crypto.randomUUID(), name, ...capture(prefs, record.fields, activePreset(prefs) ?? undefined) };
-    presets = await savePresets([...presets, preset]);
+    presets = await savePresets(record.table, [...presets, preset]);
     replaceChoices(applyPreset(preset));
   },
   async update() {
     const current = prefs && activePreset(prefs);
     if (!record || !prefs || !current) return;
     const preset = { ...current, ...capture(prefs, record.fields, current) };
-    presets = await savePresets(presets.map((other) => (other.id === preset.id ? preset : other)));
+    presets = await savePresets(record.table, presets.map((other) => (other.id === preset.id ? preset : other)));
     replaceChoices(applyPreset(preset));
   },
   async rename(name) {
-    if (!prefs) return;
+    if (!record || !prefs) return;
     const id = prefs.preset?.id;
-    presets = await savePresets(presets.map((preset) => (preset.id === id ? { ...preset, name } : preset)));
+    presets = await savePresets(record.table, presets.map((preset) => (preset.id === id ? { ...preset, name } : preset)));
     showPresets(prefs);
   },
   async remove() {
-    if (!prefs) return;
+    if (!record || !prefs) return;
     const id = prefs.preset?.id;
-    presets = await savePresets(presets.filter((preset) => preset.id !== id));
-    replaceChoices({ ...prefs, preset: undefined });
+    presets = await savePresets(record.table, presets.filter((preset) => preset.id !== id));
+    replaceChoices(defaultPreferences());
   },
 });
 

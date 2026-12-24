@@ -19,7 +19,7 @@ test("never adds a field it has not seen, unless everything was selected", () =>
   assert.equal(isSelected(applyPreset(allButOne), "salary"), false);
   assert.equal(isSelected(applyPreset(preset(capture(defaultPreferences(), incident))), "new_field"), true);
 });
-test("updating it on another table keeps the fields that table lacks", () => {
+test("updating it on another view keeps the fields that view lacks", () => {
   const original = preset(capture(only("description", "cmdb_ci"), incident));
   // Everything on this short form is selected, which must not turn into "every field".
   const updated = capture(setSelected(applyPreset(original), "cause", true), form("description", "cause"), original);
