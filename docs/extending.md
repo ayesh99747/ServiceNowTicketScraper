@@ -29,6 +29,10 @@ Both adapters are split the same way:
 
 `journals.ts`, `history.ts` and `humanize.ts` beside them hold what the adapters share.
 
+## Add something to detect
+
+`src/shared/detect.ts` finds sensitive text and `src/shared/redact.ts` replaces it. Both work on the snapshot, so they need nothing from an adapter. To detect something new, add a pattern to an existing kind, or a new entry in `KINDS` with a placeholder name in `redact.ts` and a label in `src/popup/redaction-panel.ts`. Add what it should find to `tests/unit/detect.test.ts`, and similar harmless text to its "leaves ordinary ticket text alone" test. Avoid nested repetition in patterns, since they run on every change to the page.
+
 ## Fix or add a field type
 
 Each adapter's `values.ts` holds an ordered list of readers. Each returns the displayed value, `""` for an empty field, or `null` to pass to the next reader.

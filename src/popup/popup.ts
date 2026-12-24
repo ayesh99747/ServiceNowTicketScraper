@@ -11,9 +11,11 @@ import {
   type TablePreferences,
 } from "../shared/preferences.ts";
 import { applyPreset, capture, differs, loadPresets, type Preset, refresh, savePresets } from "../shared/presets.ts";
+import { defaultRedaction, loadRedaction, REDACTION_NOTE, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields } from "../shared/redact.ts";
 import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
 import { bestReport, readStructure, watchPage, type PageState } from "./page-connection.ts";
 import { renderPresets, setUpPresets } from "./preset-bar.ts";
+import { findingsIn, setUpRedaction, showFindings, showPreview, showRedactionSettings } from "./redaction-panel.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -28,6 +30,11 @@ const ACTIVITY_NAMES: Record<ActivityKind, string> = {
 let record: RecordSnapshot | null = null;
 let prefs: TablePreferences | null = null;
 let presets: Preset[] = [];
+let redaction: RedactionSettings = defaultRedaction();
+let sensitiveFields = new Set<string>();
+/** Values the user chose to leave in this record. Held in memory only. */
+let keptValues = new Set<string>();
+let keptFor = "";
 let markdown = "";
 let renderedFields = "";
 let loadingRest = false;
@@ -82,17 +89,36 @@ function showMessage(title: string, body = "", action: "describe" | "open-form" 
   $("open-details").hidden = action !== "open-form";
 }
 
+function toggleSensitive(name: string): void {
+  if (!record || !prefs) return;
+  sensitiveFields = new Set(sensitiveFields);
+  if (!sensitiveFields.delete(name)) sensitiveFields.add(name);
+  void saveSensitiveFields(record.table, sensitiveFields);
+  renderFields(prefs, record.fields);
+  $("fields").querySelector<HTMLElement>(`[data-field="${CSS.escape(name)}"] .mark`)?.focus();
+  renderOutput();
+}
+
 function fieldChoice(field: ExtractedField, current: TablePreferences): HTMLElement {
   const row = choice(field.label, isSelected(current, field.name), (on) => update((p) => setSelected(p, field.name, on)));
   row.dataset.field = field.name;
   row.title = field.name;
+  if (redaction.enabled && redaction.kinds.sensitive) {
+    const marked = sensitiveFields.has(field.name);
+    const button = element("button", marked ? "Sensitive" : "Mark sensitive", "mark") as HTMLButtonElement;
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(marked));
+    button.setAttribute("aria-label", `${field.label}: ${marked ? "sensitive" : "mark sensitive"}`);
+    button.addEventListener("click", () => toggleSensitive(field.name));
+    row.append(button);
+  }
   row.append(element("span", field.value.replace(/\s+/g, " ").slice(0, 120) || (field.unread ? "Not loaded" : "Empty"), "value"));
   return row;
 }
 
 /** Rebuilds the checklist, but only when fields changed, so live updates do not disturb the user. */
 function renderFields(current: TablePreferences, fields: ExtractedField[]): void {
-  const key = JSON.stringify(fields);
+  const key = JSON.stringify([fields, redaction.enabled && redaction.kinds.sensitive && [...sensitiveFields]]);
   if (key === renderedFields) return;
   renderedFields = key;
 
@@ -134,13 +160,17 @@ function renderActivity(current: TablePreferences, { activity }: RecordSnapshot)
 
 function renderOutput(): void {
   if (!record || !prefs) return;
-  markdown = renderMarkdown(record, prefs);
-  const preview = $("preview");
-  if (preview.textContent !== markdown) preview.textContent = markdown;
+  const redacted = redactRecord(record, redaction, sensitiveFields, keptValues);
+  markdown = renderMarkdown(redacted.record, prefs);
+  const findings = findingsIn(markdown, redacted.findings);
+  const replaced = findings.filter(({ finding }) => !finding.kept).length;
+  if (replaced) markdown = renderMarkdown(redacted.record, prefs, [REDACTION_NOTE]);
+  showPreview(markdown, findings.map(({ finding }) => finding));
+  showFindings(findings);
   const chosen = includedFields(record, prefs).length;
   const entries = includedEntries(record, prefs).length;
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
-  $("size").textContent = `${markdown.length.toLocaleString()} characters, ${entries} activity ${entries === 1 ? "entry" : "entries"}`;
+  $("size").textContent = `${markdown.length.toLocaleString()} characters, ${entries} activity ${entries === 1 ? "entry" : "entries"}${redaction.enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
   $("status").textContent = "";
   renderNotice(record, prefs);
   renderPrivacy(chosen, record, prefs);
@@ -173,6 +203,9 @@ function renderNotice(current: RecordSnapshot, choices: TablePreferences): void 
 }
 
 function renderRecord(next: RecordSnapshot, current: TablePreferences): void {
+  const identity = `${next.table} ${next.url || next.displayValue}`;
+  if (identity !== keptFor) keptValues = new Set();
+  keptFor = identity;
   $("message").hidden = true;
   $("record").hidden = false;
   $<HTMLInputElement>("privacy").checked = current.privacy;
@@ -214,10 +247,14 @@ async function onPageChange(state: PageState): Promise<void> {
     renderedFields = "";
     const stored = await loadPreferences(next.table);
     const saved = await loadPresets(next.table, stored.preset?.id);
+    const protection = await loadRedaction(next.table);
     // A newer report may have arrived while loading. It rendered nothing, so carry on with it.
     if ((record as RecordSnapshot | null)?.table !== next.table) return;
     if (!prefs) {
       presets = saved;
+      redaction = protection.settings;
+      sensitiveFields = protection.sensitiveFields;
+      showRedactionSettings(redaction);
       prefs = refresh(stored, saved);
     }
   }
@@ -248,6 +285,22 @@ function selectAll(selected: boolean): void {
   update((p) => setAllSelected(p, selected));
   for (const box of $("fields").querySelectorAll("input")) box.checked = selected;
 }
+
+setUpRedaction({
+  change(change) {
+    redaction = change(redaction);
+    void saveRedaction(redaction);
+    if (!record || !prefs) return;
+    renderFields(prefs, record.fields);
+    renderOutput();
+  },
+  keep(key, kept) {
+    keptValues = new Set(keptValues);
+    if (kept) keptValues.add(key);
+    else keptValues.delete(key);
+    renderOutput();
+  },
+});
 
 setUpPresets({
   choose(id) {

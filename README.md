@@ -41,6 +41,28 @@ A preset includes only the fields it was saved with, so a field it has never see
 
 With **No preset**, everything is selected and the options are back to their defaults, including Privacy mode, which is off. Picking it, or deleting the preset in use, resets your choices to that. Anything you untick afterwards is remembered for the table as usual.
 
+### Redacting sensitive data
+
+Tick **Redact sensitive data** above the preview to replace sensitive values with placeholders such as `[EMAIL_1]`. The same value always gets the same placeholder, so an LLM can still tell that two mentions are of the same person or machine.
+
+> **This cannot guarantee anonymity.** It works by matching patterns, so it will miss some things and flag others that are harmless. It does not recognise people's names, addresses or company names. Always read the preview before copying.
+
+| Looks for | How |
+| --- | --- |
+| Email addresses, IP addresses | By their format, IPv4 and IPv6 |
+| Telephone numbers | International and common national formats, or a number next to a word such as "phone" or "call" |
+| Credentials and access tokens | Known token formats, private keys, passwords in addresses, and what follows words such as "password:" or "token=" |
+| Employee and customer IDs | A number after words such as "employee ID" or "customer number", and any **ID formats** you add |
+| Internal URLs | Your instance, private IP addresses, single-word hosts, endings such as `.local` and `.corp`, and any **internal domains** you add |
+| Sensitive fields | Any field you mark with **Mark sensitive** |
+
+The words it goes by are English.
+
+- **Review:** everything found in the export is listed above the preview, and placeholders are highlighted. Untick a value to leave it in. That lasts until you close the popup.
+- **Sensitive fields:** the value is also replaced wherever comments, authors or field changes repeat it, even if you leave the field itself out. Mark **Caller**, for example, to hide the caller's name throughout. Only the full value is found elsewhere, so "Abel" alone would stay when the caller is "Abel Tuter". Values under four characters are only replaced in the field itself. A value the page has not loaded cannot be found elsewhere, so use **Load the rest** first.
+- **Settings:** redaction is off until you turn it on, and then stays on for every table. Presets do not change it. Each table has its own sensitive fields.
+- **Dates and ticket numbers** are left as they are. To hide ticket numbers, add a format such as `INC#######`.
+
 ### Workspaces
 
 Open the tab that shows the record's form, usually **Details**. If you are on another tab, such as **Overview**, the popup offers an **Open Details** button that switches for you. If fields were found on that tab, they are shown with a warning that they may be only a summary. The extension goes by the tabs directly above the form, and does not offer to switch if more than one part of the page could be meant. It recognises the tab by its English name. If several records are open, the one on screen is used.
@@ -90,11 +112,11 @@ Everything happens in your browser. The extension makes no network requests of i
 | --- | --- |
 | `activeTab` | Read the current tab, only after you click the extension |
 | `scripting` | Run the reader in that tab and its frames |
-| `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, never record values |
+| `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
 
 It asks for no access to specific sites, so it works on any instance address. As a result it cannot read a record embedded in a page from a different domain. Open the record directly instead.
 
-Copied text can contain personal data and internal work notes. Check the preview before pasting it anywhere.
+Copied text can contain personal data and internal work notes, even with redaction on. Check the preview before pasting it anywhere.
 
 ## Development
 

@@ -71,6 +71,23 @@
           </div>
         </section>
         <section class="output" aria-label="Preview">
+          <div class="redaction">
+            <label class="switch"><input type="checkbox" id="redact" /><span>Redact sensitive data</span></label>
+            <div id="redaction-body" hidden>
+              <p id="redaction-caution">Automatic detection can miss things and does not look for people's names, so it cannot guarantee anonymity. Read the preview before copying.</p>
+              <p id="no-findings" class="muted">Nothing found in this export.</p>
+              <ul id="findings" aria-label="Suggested redactions. Untick one to leave it in."></ul>
+              <details>
+                <summary>What to look for</summary>
+                <div id="redact-kinds"></div>
+                <p class="muted">To always redact a field, click <b>Mark sensitive</b> next to it.</p>
+                <div class="formats">
+                  <label>Your ID formats<textarea id="redact-patterns" rows="2" spellcheck="false" placeholder="EMP-####"></textarea><span class="muted"># is a digit, @ is a letter. One per line.</span></label>
+                  <label>Your internal domains<textarea id="redact-domains" rows="2" spellcheck="false" placeholder="corp.example.com"></textarea><span class="muted">One per line. Subdomains are included.</span></label>
+                </div>
+              </details>
+            </div>
+          </div>
           <pre id="preview" class="scroll" tabindex="0" aria-label="Markdown preview"></pre>
         </section>
       </div>

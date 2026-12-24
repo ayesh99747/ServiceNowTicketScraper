@@ -325,3 +325,75 @@ test("keeps presets from when all tables shared one list", async ({ extension })
   expect(await popup.evaluate("document.querySelector('#preset').value")).toBe("one");
   expect(await popup.evaluate("chrome.storage.local.get('presets')")).toEqual({});
 });
+
+test("suggests redactions, lets the user review them, and copies the result", async ({ extension }, info) => {
+  const { page } = extension;
+  const open = async (table = "incident") => {
+    await page.goto(`${extension.url}/${table}.do`);
+    const popup = await extension.openPopup();
+    await expect.poll(() => popup.text("#preview")).toContain(`**Table:** ${table}`);
+    return popup;
+  };
+  type Popup = Awaited<ReturnType<typeof open>>;
+  const row = (popup: Popup, text: string) => popup.evaluate(`[...document.querySelectorAll("#findings li")].find((li) => li.innerText.includes(${JSON.stringify(text)})).querySelector("input").click()`);
+  const markButton = (field: string) => `[data-field="${field}"] .mark`;
+
+  let popup = await open();
+  expect(await popup.text("#preview")).toContain("abel@example.com");
+  expect(await popup.evaluate("document.querySelector('.mark')")).toBeNull();
+
+  await popup.click("#redact");
+  expect(await popup.text("#redaction-caution")).toMatch(/can miss things.*cannot guarantee anonymity/);
+  expect(await popup.text("#findings")).toContain("abel@example.com");
+  expect(await popup.text("#preview")).toMatch(/\[EMAIL_1\]/);
+  expect(await popup.text("#preview")).not.toContain("abel@example.com");
+  expect(await popup.text("#preview")).toContain("may have missed some");
+  expect(await popup.evaluate("document.querySelector('#preview mark').title")).toBe("Replaces: abel@example.com");
+
+  // Leaving one in, then taking it out again.
+  await row(popup, "abel@example.com");
+  expect(await popup.text("#preview")).toContain("abel@example.com");
+  expect(await popup.text("#findings")).toContain("left in");
+  await row(popup, "abel@example.com");
+  expect(await popup.text("#preview")).not.toContain("abel@example.com");
+
+  // The same for a whole field that has something sensitive inside it.
+  await popup.click(markButton("caller_id.email"));
+  await row(popup, "abel@example.com");
+  expect(await popup.text("#findings")).toContain("left in");
+  await row(popup, "left in");
+  expect(await popup.text("#preview")).not.toContain("abel@example.com");
+  await popup.click(markButton("caller_id.email"));
+
+  // A sensitive caller is also hidden as the author of comments, even with the field left out.
+  await popup.click(markButton("caller_id"));
+  expect(await popup.text("#preview")).not.toContain("Abel Tuter");
+  await popup.click(box("caller_id"));
+  expect(await popup.text("#preview")).not.toContain("Abel Tuter");
+  expect(await popup.evaluate(`document.querySelector('${markButton("caller_id")}').getAttribute("aria-pressed")`)).toBe("true");
+  await popup.click(box("caller_id"));
+
+  await popup.evaluate(`{ const t = document.querySelector("#redact-patterns"); t.value = "INC#######"; t.dispatchEvent(new Event("input")); }`);
+  expect(await popup.text("#preview")).toMatch(/^# Incident \[ID_1\]/);
+  await info.attach("redaction", { body: await popup.screenshot(), contentType: "image/png" });
+  await popup.evaluate("document.querySelector('.redaction details').open = true");
+  await popup.evaluate("document.querySelector('.formats').scrollIntoView({ block: 'end' })");
+  await info.attach("redaction-settings", { body: await popup.screenshot(), contentType: "image/png" });
+
+  await popup.evaluate("navigator.clipboard.writeText = async (text) => { window.copied = text; }");
+  await popup.click("#copy");
+  await expect.poll(() => popup.text("#status")).toBe("Copied to clipboard");
+  const copied = await popup.evaluate<string>("window.copied");
+  expect(copied).toBe(await popup.evaluate("document.querySelector('#preview').textContent"));
+  expect(copied).not.toMatch(/abel|INC0010001/i);
+
+  // On for every table and unaffected by presets, but each table has its own sensitive fields.
+  popup = await open("problem");
+  expect(await popup.evaluate("document.querySelector('#redact').checked")).toBe(true);
+  popup = await open();
+  expect(await popup.text("#preview")).not.toMatch(/abel|INC0010001/i);
+  const stored = await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)");
+  expect(JSON.parse(stored)["sensitive:incident"]).toEqual(["caller_id"]);
+  expect(JSON.parse(stored)["sensitive:problem"]).toBeUndefined();
+  expect(stored).not.toMatch(/INC0010001|Abel|example\.com/);
+});

@@ -78,7 +78,8 @@ export function visibleIdentifier(record: RecordSnapshot, prefs: TablePreference
 
 const PRIVACY_NOTE = "The record's identifier, field changes and unrecognised activity were left out on purpose.";
 
-export function renderMarkdown(record: RecordSnapshot, prefs: TablePreferences): string {
+/** `notes` are added to the warnings at the top. */
+export function renderMarkdown(record: RecordSnapshot, prefs: TablePreferences, notes: string[] = []): string {
   const chosen = includedFields(record, prefs);
   const fields = prefs.includeEmpty ? chosen : chosen.filter((field) => field.value || field.unread);
   const entries = includedEntries(record, prefs);
@@ -90,7 +91,7 @@ export function renderMarkdown(record: RecordSnapshot, prefs: TablePreferences):
       .filter(Boolean)
       .join("\n"),
   );
-  const warnings = [...(prefs.privacy ? [PRIVACY_NOTE] : []), ...recordWarnings(record, prefs)];
+  const warnings = [...notes, ...(prefs.privacy ? [PRIVACY_NOTE] : []), ...recordWarnings(record, prefs)];
   if (warnings.length) blocks.push(renderNotes(warnings));
   blocks.push(...renderFields(fields));
 

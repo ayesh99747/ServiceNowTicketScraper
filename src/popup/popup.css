@@ -55,11 +55,34 @@ footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); backgro
 
 fieldset { min-width: 0; margin: 0; padding: 0 0 6px; border: 0; }
 legend { padding: 10px 14px 3px; font-size: 12px; font-weight: 650; color: var(--muted); }
-.choice { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: start; padding: 3px 14px; cursor: pointer; }
+.choice { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; align-items: start; padding: 3px 14px; cursor: pointer; }
 .choice:hover { background: var(--panel); }
 .choice input { margin: 3px 0 0; accent-color: var(--accent); }
 .choice span { min-width: 0; overflow-wrap: anywhere; }
 .choice .value { grid-column: 2; overflow: hidden; font-size: 12px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+
+.redaction { max-height: 62%; padding: 8px 14px; border-bottom: 1px solid var(--line); overflow: auto; }
+.redaction:has(details[open]) { max-height: 85%; }
+.redaction:has(details[open]) #findings { max-height: 60px; }
+.redaction p { margin: 6px 0; }
+.redaction label { display: flex; align-items: center; gap: 8px; }
+.redaction input[type="checkbox"] { flex: none; margin: 0; accent-color: var(--accent); }
+.switch { font-weight: 550; }
+#redaction-caution { padding: 5px 8px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); }
+#findings { max-height: 112px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+#findings label { padding: 2px 0; }
+#findings span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#findings .muted { flex: none; margin-left: auto; padding-right: 6px; font-size: 12px; }
+.redaction summary { margin-top: 6px; color: var(--accent); cursor: pointer; }
+#redact-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin-top: 6px; }
+.formats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.formats label { display: block; }
+.formats textarea { display: block; width: 100%; margin: 3px 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: 12px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
+.formats .muted { font-size: 12px; }
+mark { border-radius: 3px; background: var(--warn-bg); color: var(--warn-text); }
+.choice .mark { grid-column: 3; grid-row: 1; align-self: start; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; }
+.choice .mark:hover { text-decoration: underline; }
+.choice .mark[aria-pressed="true"] { color: var(--warn-text); font-weight: 550; }
 
 #preview { margin: 0; padding: 12px 14px; background: var(--panel); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
