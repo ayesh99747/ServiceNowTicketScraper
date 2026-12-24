@@ -29,7 +29,7 @@ The popup updates while it is open if the page is still loading. Clicking on the
 
 ### Workspaces
 
-Open the tab that shows the record's form, usually **Details**. An **Overview** tab has no form to read. If several records are open, the one on screen is used.
+Open the tab that shows the record's form, usually **Details**. If you are on another tab, such as **Overview**, the popup offers an **Open Details** button that switches for you. It recognises the tab by its English name. If several records are open, the one on screen is used.
 
 If the form is showing but the popup says "No record found", click **Copy page structure** and send the result to whoever maintains the extension. It lists component names and sizes, with no record text, values or IDs. Never share the page's own source: it can contain a token for your session.
 
@@ -59,7 +59,7 @@ These are signs, not proof. ServiceNow does not always reveal that entries are m
 
 ## Privacy and permissions
 
-Everything happens in your browser. The extension makes no network requests and never clicks, edits or submits anything on the page. The one thing it can change is the scroll position, and only when you click **Load the rest**. It reads only what ServiceNow has already sent to your browser.
+Everything happens in your browser. The extension makes no network requests of its own and never edits or submits anything. It touches the page in two ways, and only when you ask: **Load the rest** scrolls through the record, and **Open Details** switches to that tab. It reads only what ServiceNow has already sent to your browser.
 
 | Permission | Why |
 | --- | --- |

@@ -1,4 +1,5 @@
 import { composedParent, deepElements, isHidden } from "../../dom.ts";
+import { unopenedDetailsTab } from "./tabs.ts";
 
 /**
  * Workspace pages are nested web components. The parts we rely on:
@@ -95,6 +96,9 @@ export function identityOf(el: Element): { table: string; sysId: string } | null
   return null;
 }
 
+/** True if the address is a workspace record, whether or not its form is showing. */
+export const isRecordPage = (doc: Document) => doc.location.pathname.startsWith("/now/") && !!identityFromUrl(doc);
+
 /** `/now/<workspace>/record/<table>/<id>/...`, where a record opened inside another adds `/sub/record/...`. */
 function identityFromUrl(doc: Document): { table: string; sysId: string } | null {
   const last = [...(doc.location?.pathname ?? "").matchAll(/\/record\/([a-z][a-z0-9_]*)\/([^/]+)/gi)].at(-1);
@@ -110,6 +114,8 @@ export function findRecord(doc: Document): WorkspaceRecord | null {
   const isKnown = ({ form }: (typeof forms)[number]) => Number(FORM.test(tagOf(form)));
   const best = forms.toSorted((a, b) => matchesUrl(b) - matchesUrl(a) || isKnown(b) - isKnown(a) || b.shown - a.shown)[0];
   if (!best?.identity) return null;
+  // Fields on an Overview tab are a summary, not the form.
+  if (!isKnown(best) && unopenedDetailsTab(doc)) return null;
 
   const { table, sysId } = best.identity;
   return {

@@ -1,4 +1,4 @@
-import { WORKSPACE_PATH } from "../fixtures/workspace.ts";
+import { OVERVIEW_PATH, WORKSPACE_PATH } from "../fixtures/workspace.ts";
 import { expect, test } from "./extension.ts";
 
 const box = (field: string) => `[data-field="${field}"] input`;
@@ -129,4 +129,19 @@ test("copies the page structure without any record content when nothing is found
   expect(copied).toContain("Frame /now/sow/record/*/*");
   expect(copied).toMatch(/macroponent-<id> \(closed, .*has table\)\n sn-overview \(.*has name\)/);
   expect(copied).not.toMatch(/secret|[0-9a-f]{32}/i);
+});
+
+test("opens the Details tab from Overview, only when asked", async ({ extension }, info) => {
+  const { page } = extension;
+  await page.goto(`${extension.url}${OVERVIEW_PATH}`);
+  const popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#message-title")).toBe("The record's fields are on another tab");
+  await info.attach("overview", { body: await popup.screenshot(), contentType: "image/png" });
+  expect(await page.evaluate("clicks")).toEqual([]);
+
+  await popup.click("#open-details");
+  await expect.poll(() => popup.text("#title")).toBe("INC0009009");
+  expect(await popup.text("#field-count")).toBe("2 of 2 fields");
+  expect(await popup.text("#preview")).not.toMatch(/OVERVIEW ONLY|not one the extension knows/);
+  expect(await page.evaluate("clicks")).toEqual(["Details"]);
 });

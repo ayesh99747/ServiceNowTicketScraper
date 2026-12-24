@@ -156,3 +156,31 @@ export function variantForm({ mode = "open", formTag = "now-record-form-section-
   const form = (number: string) => nest(formTag, `style="${formStyle}"`, `<div class="column">${field("number", "Number", number)}${field("short_description", "Short description", "Email is down")}</div>`);
   return `<!doctype html><html><body>${nest("macroponent-f51912f4c700201072b211d4d8c26010", "", `<div style="display:none">${form("INC-WRONG")}</div>${form("INC0009009")}`)}</body></html>`;
 }
+
+export const OVERVIEW_PATH = `/now/sow/record/incident/${"b".repeat(32)}`;
+/**
+ * A record opened on its Overview tab, which shows a few fields of its own. As on real pages, the
+ * form does not exist until Details is first opened, and another record's tabs are there, hidden.
+ */
+export function overview(detailsLabel = "Details"): string {
+  const field = (name: string, title: string, value: string) =>
+    shadow("sn-record-input-connected", `name="${name}"`, `${label(title)}<input value="${value}">`);
+  const tabs = (selected: string) =>
+    shadow("now-tabs", "", `<div role="tablist">${["Overview", detailsLabel, "Related records"].map((text) => `<button role="tab" class="now-tab" ${text === selected ? 'aria-selected="true"' : ""}><span class="now-tab-label">${text}</span></button>`).join("")}</div>`);
+  const form = shadow("now-record-form-section-column-layout", "", `${field("number", "Number", "INC0009009")}${field("state", "State", "New")}`);
+  return `<!doctype html><html><body>
+    <div style="display:none">${tabs("Overview")}</div>
+    ${shadow("sn-record-page", "", `${tabs("Overview")}<div id="panel">${field("priority", "Priority", "OVERVIEW ONLY")}</div>`)}
+    <script>
+      window.clicks = [];
+      const page = document.querySelector("sn-record-page").shadowRoot;
+      const tabs = page.querySelector("now-tabs").shadowRoot.querySelectorAll("[role=tab]");
+      document.addEventListener("click", (event) => window.clicks.push(event.composedPath()[0].textContent), true);
+      tabs[1].addEventListener("click", () => {
+        tabs[0].removeAttribute("aria-selected");
+        tabs[1].setAttribute("aria-selected", "true");
+        page.querySelector("#panel").replaceChildren();
+        setTimeout(() => page.querySelector("#panel").setHTMLUnsafe(${JSON.stringify(form)}), 300);
+      });
+    </script></body></html>`;
+}

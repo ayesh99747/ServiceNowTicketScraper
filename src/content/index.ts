@@ -1,6 +1,6 @@
 import { PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
-import { emptyPageHint, extractRecord, loadRest } from "./adapters/registry.ts";
+import { emptyPageHint, extractRecord, loadRest, unopenedFormTab } from "./adapters/registry.ts";
 import { deepElements, shadowOf } from "./dom.ts";
 import { fillUnread } from "./merge.ts";
 import { describeStructure } from "./structure.ts";
@@ -16,6 +16,8 @@ const MAX_WAIT_MS = 1000;
 interface Handle {
   /** Called by the popup when the user asks for the page structure. */
   describe(): string;
+  /** Switches to the tab holding the form. The only click this extension makes, and only on request. */
+  openForm(): void;
   dispose(): void;
 }
 const shared = globalThis as typeof globalThis & { __recordToMarkdown?: Handle };
@@ -33,7 +35,8 @@ function serve(port: chrome.runtime.Port): () => void {
     return {
       snapshot,
       visible: window.innerWidth > 0 && window.innerHeight > 0,
-      hint: window === window.top ? emptyPageHint(location) : null,
+      hint: window === window.top ? emptyPageHint(document) : null,
+      canOpenForm: !snapshot && !!unopenedFormTab(document),
       loadingRest: loading !== null,
     };
   };
@@ -65,7 +68,7 @@ function serve(port: chrome.runtime.Port): () => void {
       childList: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ["class", "style", "value", "aria-busy", "aria-checked"],
+      attributeFilter: ["class", "style", "value", "aria-busy", "aria-checked", "aria-selected"],
     });
   };
   // Changes inside a shadow root are not reported to observers outside it.
@@ -117,6 +120,7 @@ function install(): Handle {
   chrome.runtime.onConnect.addListener(onConnect);
   return {
     describe: () => describeStructure(document),
+    openForm: () => unopenedFormTab(document)?.click(),
     dispose() {
       for (const stop of stops) stop();
       chrome.runtime.onConnect.removeListener(onConnect);

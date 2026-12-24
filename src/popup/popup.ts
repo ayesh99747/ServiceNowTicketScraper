@@ -9,7 +9,7 @@ import {
   type TablePreferences,
 } from "../shared/preferences.ts";
 import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
-import { bestReport, readStructure, watchPage, type PageState } from "./page-connection.ts";
+import { bestReport, openForm, readStructure, watchPage, type PageState } from "./page-connection.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -52,12 +52,13 @@ function update(change: (prefs: TablePreferences) => TablePreferences): void {
   renderOutput();
 }
 
-function showMessage(title: string, body = "", canDescribe = false): void {
+function showMessage(title: string, body = "", action: "describe" | "open-form" | null = null): void {
   $("record").hidden = true;
   $("message").hidden = false;
   $("message-title").textContent = title;
   $("message-body").textContent = body;
-  $("structure").hidden = !canDescribe;
+  $("structure").hidden = action !== "describe";
+  $("open-details").hidden = action !== "open-form";
 }
 
 function fieldChoice(field: ExtractedField, current: TablePreferences): HTMLElement {
@@ -158,8 +159,12 @@ async function onPageChange(state: PageState): Promise<void> {
   const changedTable = next?.table !== record?.table;
   record = next;
   if (!next) {
+    if (state.reports.some((report) => report.canOpenForm)) {
+      showMessage("The record's fields are on another tab", "This tab only shows a summary. Open the Details tab to read the whole record.", "open-form");
+      return;
+    }
     const hint = state.reports.find((report) => report.hint)?.hint;
-    showMessage("No record found on this page", hint ?? "Open a single record, such as an incident. If it is still loading, it will appear here when it is ready.", true);
+    showMessage("No record found on this page", hint ?? "Open a single record, such as an incident. If it is still loading, it will appear here when it is ready.", "describe");
     return;
   }
   if (changedTable || !prefs) {
@@ -216,6 +221,7 @@ void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
   else {
     const { id } = tab;
     $("copy-structure").addEventListener("click", () => void copyStructure(id));
+    $("open-details").addEventListener("click", () => void openForm(id));
     watchPage(id, (state) => void onPageChange(state));
   }
 });

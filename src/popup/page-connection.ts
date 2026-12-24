@@ -74,6 +74,14 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
   void scan();
 }
 
+/** Opens the tab holding the record's form. The open connections then report what appears. */
+export async function openForm(tabId: number): Promise<void> {
+  await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: () => (globalThis as { __recordToMarkdown?: { openForm(): void } }).__recordToMarkdown?.openForm(),
+  });
+}
+
 /** Describes how each frame of the page is built, without any of its content. */
 export async function readStructure(tabId: number): Promise<string> {
   const results = await chrome.scripting.executeScript({

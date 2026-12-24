@@ -9,6 +9,8 @@ export interface FrameReport {
   visible: boolean;
   /** What the user can do when no record was found, if the page gives a clue. */
   hint: string | null;
+  /** Whether the record's form is on a tab that can be opened for the user. */
+  canOpenForm: boolean;
   /** Whether a "load the rest" request is running. */
   loadingRest: boolean;
 }

@@ -23,6 +23,7 @@ Both adapters are split the same way:
 | `values.ts` | Reads a field's displayed value |
 | `activity.ts` | Reads and classifies activity entries |
 | `classic/completeness.ts` | Looks for signs of missing history in the classic form |
+| `workspace/tabs.ts` | Finds the Details tab when another one is open |
 | `workspace/load-rest.ts` | Scrolls through the record when the user asks |
 
 `journals.ts`, `history.ts` and `humanize.ts` beside them hold what the adapters share.
@@ -58,7 +59,7 @@ If the interface loads parts of a record on demand, mark missing fields `unread`
 
 ### Rules for adapters
 
-- Only read. Do not click, focus or fetch, and do not keep record data between calls. Scroll only in `loadRest`, and restore the position afterwards.
+- Only read. Do not click, focus or fetch, and do not keep record data between calls. Scroll only in `loadRest`, and restore the position afterwards. The one click, on the Details tab, is made by `openForm` in `src/content/index.ts` when the user asks.
 - Use stable names for `field.name`, because saved choices depend on them. Use the platform's column names where the page has them, so choices carry over between interfaces.
 - Return displayed values, never a bare sys_id.
 - Return entries oldest first. `resolveChronology` in `src/shared/chronology.ts` handles the date formats.

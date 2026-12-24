@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import type { RecordSnapshot } from "../../src/shared/types.ts";
-import { dropdown, input, longIncident, variantForm, workspace, WORKSPACE_PATH, type WorkspacePage } from "../fixtures/workspace.ts";
+import { dropdown, input, longIncident, overview, OVERVIEW_PATH, variantForm, workspace, WORKSPACE_PATH, type WorkspacePage } from "../fixtures/workspace.ts";
 
 let bundle = "";
 test.beforeAll(async () => {
@@ -132,3 +132,16 @@ for (const [name, variant] of Object.entries({
     expect(record!.warnings).toHaveLength("formTag" in variant ? 1 : 0);
   });
 }
+
+test("does not mistake the fields on an Overview tab for the form", async ({ page }) => {
+  const show = async (html: string) => {
+    await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`https://instance.test${OVERVIEW_PATH}`);
+    await page.addScriptTag({ content: `${bundle}; window.Extraction = Extraction;` });
+  };
+  await show(overview());
+  expect(await extract(page)).toBeNull();
+  // Without a tab it can recognise, it still guesses, and says so.
+  await show(overview("Einzelheiten"));
+  expect((await extract(page))!.warnings).toEqual([expect.stringContaining("Overview")]);
+});
