@@ -3,6 +3,8 @@
  * live instance, so when a real page behaves differently, add its markup here first.
  */
 
+import { longIncident, variantForm, workspace, WORKSPACE_PATH } from "./workspace.ts";
+
 export const SYS_ID = "0123456789abcdef0123456789abcdef";
 const OTHER_ID = "f".repeat(32);
 
@@ -170,6 +172,9 @@ export const pages: Record<string, string> = {
   "/problem.do": plain("problem", "Problem", "PRB001"),
   "/change_request.do": plain("change_request", "Change Request", "CHG001"),
   "/now/nav/ui/classic/params/target/incident.do": shell,
-  "/now/sow/record/incident/1": "<!doctype html><p>Workspace</p>",
+  "/now/sow/record/incident/1": "<!doctype html><p>Overview tab, no form</p>",
+  [WORKSPACE_PATH]: workspace(longIncident),
+  [`/now/sow/record/incident/${"c".repeat(32)}`]: variantForm({ mode: "closed" }),
+  [`/now/sow/record/incident/${"d".repeat(32)}`]: `<!doctype html><title>INC-SECRET</title><macroponent-${OTHER_ID} table="u_secret"><template shadowrootmode="closed"><div>secret text<sn-overview name="secret_field"><template shadowrootmode="open"><input value="secret value"></template></sn-overview></div></template></macroponent-${OTHER_ID}>`,
   "/incident_list.do": '<!doctype html><form id="incident_list.do"><table><tr><td>INC1</td></tr></table></form>',
 };

@@ -1,6 +1,8 @@
 import { resolveChronology } from "../../../shared/chronology.ts";
-import type { ActivityEntry, ActivityHistory, ActivityKind, FieldChange } from "../../../shared/types.ts";
+import type { ActivityEntry, ActivityHistory, FieldChange } from "../../../shared/types.ts";
 import { frameBody, isHidden, readText, singleLine } from "../../dom.ts";
+import { isStandardJournal, JournalLabels } from "../journals.ts";
+import { UNCERTAIN_ORDER } from "../history.ts";
 import { completenessWarnings } from "./completeness.ts";
 import { readLabel } from "./fields.ts";
 import { FIELD_CONTAINER, type ClassicRecord } from "./record.ts";
@@ -11,33 +13,18 @@ const CARD = ".h-card";
 const EMAIL_LINK = '.stream-action[action-type="show-email"]';
 const EMAIL_FRAME = "iframe.activity-stream-email-iframe";
 
-/** Names of the platform's own two journal fields, which every task table inherits. */
-const JOURNAL_KINDS: Record<string, ActivityKind> = { comments: "comment", work_notes: "work_note" };
-
-/** "Work notes (Internal Only)" on the form is plain "Work notes" on a card. */
-const normalizeLabel = (label: string) => singleLine(label.replace(/\([^)]*\)/g, "")).toLowerCase();
-
-/**
- * Cards say what they are only through a translated, renamable label. The form gives the same label
- * next to the field's real name, so learn the mapping from there and use English as the fallback.
- */
-function journalLabels({ doc, form }: ClassicRecord): Map<string, ActivityKind> {
-  const labels = new Map<string, ActivityKind>([
-    ["additional comments", "comment"],
-    ["work notes", "work_note"],
-  ]);
+function journalLabels({ doc, form }: ClassicRecord): JournalLabels {
+  const labels = new JournalLabels();
   for (const container of form.querySelectorAll(FIELD_CONTAINER)) {
     const key = container.id.slice("element.".length);
-    const kind = JOURNAL_KINDS[key.slice(key.lastIndexOf(".") + 1)];
-    if (kind) labels.set(normalizeLabel(readLabel(doc, key, container).text), kind);
+    const name = key.slice(key.lastIndexOf(".") + 1);
+    if (isStandardJournal(name)) labels.learn(name, readLabel(doc, key, container).text);
   }
   for (const input of doc.querySelectorAll("textarea[id^='activity-stream'], [data-stream-text-input]")) {
     const field = input.getAttribute("data-stream-text-input") ?? /^activity-stream-(.+)-textarea$/.exec(input.id)?.[1];
-    const kind = field && JOURNAL_KINDS[field];
     const label = input.getAttribute("aria-label") ?? (input as HTMLTextAreaElement).labels?.[0]?.textContent;
-    if (kind && label) labels.set(normalizeLabel(label), kind);
+    if (field && label) labels.learn(field, label);
   }
-  labels.delete("");
   return labels;
 }
 
@@ -59,7 +46,7 @@ function readChanges(card: Element): FieldChange[] {
 const isCardChrome = (el: Element) =>
   el.matches(".sn-card-component_meta, .sn-card-component-createdby, .sn-card-component-time, .sn-card-component_accent-bar, .stream-action");
 
-function readCard(card: Element, labels: Map<string, ActivityKind>): ActivityEntry {
+function readCard(card: Element, labels: JournalLabels): ActivityEntry {
   const label =
     [...card.querySelectorAll(".sn-card-component-time > span")]
       .map((el) => singleLine(el.textContent))
@@ -74,7 +61,7 @@ function readCard(card: Element, labels: Map<string, ActivityKind>): ActivityEnt
   let text = texts.filter(Boolean).join("\n\n");
   if (!text && !changes.length) text = readText(card, isCardChrome);
 
-  const kind = labels.get(normalizeLabel(label)) ?? (isEmail ? "email" : changes.length ? "field_change" : "other");
+  const kind = labels.kindOf(label) ?? (isEmail ? "email" : changes.length ? "field_change" : "other");
   return {
     kind,
     label: label || "Activity",
@@ -88,7 +75,7 @@ function readCard(card: Element, labels: Map<string, ActivityKind>): ActivityEnt
 export function extractActivity(record: ClassicRecord, createdOn: string): ActivityHistory {
   const stream = record.doc.querySelector(STREAM);
   if (!stream) {
-    return { present: false, loading: false, entries: [], warnings: ["This form does not show an activity stream, so no comments or work notes were captured."] };
+    return { present: false, loading: false, unread: 0, entries: [], warnings: ["This form does not show an activity stream, so no comments or work notes were captured."] };
   }
 
   const labels = journalLabels(record);
@@ -109,8 +96,6 @@ export function extractActivity(record: ClassicRecord, createdOn: string): Activ
     createdOn,
     format: chronology.format,
   });
-  if (!chronology.certain) {
-    warnings.push("The dates could not be read with certainty, so entries are ordered on the assumption that the page lists the newest first.");
-  }
-  return { present: true, loading, entries, warnings };
+  if (!chronology.certain) warnings.push(UNCERTAIN_ORDER);
+  return { present: true, loading, unread: 0, entries, warnings };
 }

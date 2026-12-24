@@ -7,6 +7,13 @@ export interface FrameReport {
   snapshot: RecordSnapshot | null;
   /** False for frames with no size, which the user cannot see. */
   visible: boolean;
-  /** Name of a recognised interface that has no adapter yet. */
-  unsupportedInterface: string | null;
+  /** What the user can do when no record was found, if the page gives a clue. */
+  hint: string | null;
+  /** Whether a "load the rest" request is running. */
+  loadingRest: boolean;
+}
+
+/** Sent by the popup when the user asks for the parts of the record the page has not loaded. */
+export interface LoadRestRequest {
+  type: "load-rest";
 }

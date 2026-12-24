@@ -1,4 +1,4 @@
-import { PORT_NAME, type FrameReport } from "../shared/protocol.ts";
+import { PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
 
 const RETRY_MS = 1500;
 
@@ -9,7 +9,7 @@ export function bestReport(reports: Iterable<FrameReport>): FrameReport | null {
 }
 
 export type PageState =
-  | { kind: "reports"; reports: FrameReport[] }
+  | { kind: "reports"; reports: FrameReport[]; loadRest: () => void }
   | { kind: "no-access" };
 
 /**
@@ -41,6 +41,7 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
     if (current !== round) return;
 
     const reports = new Map<number, FrameReport>();
+    const byFrame = new Map<number, chrome.runtime.Port>();
     const rescanSoon = () => {
       clearTimeout(retry);
       retry = setTimeout(scan, RETRY_MS);
@@ -48,20 +49,37 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
     for (const { frameId } of frames) {
       const port = chrome.tabs.connect(tabId, { name: PORT_NAME, frameId });
       ports.push(port);
+      byFrame.set(frameId, port);
       port.onMessage.addListener((report: FrameReport) => {
         if (current !== round) return;
         reports.set(frameId, report);
-        if (bestReport(reports.values())) clearTimeout(retry);
-        onChange({ kind: "reports", reports: [...reports.values()] });
+        const best = bestReport(reports.values());
+        if (best) clearTimeout(retry);
+        const loadRest = () => {
+          const owner = [...reports].find(([, candidate]) => candidate === best)?.[0];
+          if (owner !== undefined) byFrame.get(owner)?.postMessage({ type: "load-rest" } satisfies LoadRestRequest);
+        };
+        onChange({ kind: "reports", reports: [...reports.values()], loadRest });
       });
       port.onDisconnect.addListener(() => {
         void chrome.runtime.lastError; // The frame went away, which is expected.
         if (current !== round) return;
         reports.delete(frameId);
+        byFrame.delete(frameId);
         rescanSoon();
       });
     }
     rescanSoon();
   };
   void scan();
+}
+
+/** Describes how each frame of the page is built, without any of its content. */
+export async function readStructure(tabId: number): Promise<string> {
+  const results = await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: () => (globalThis as { __recordToMarkdown?: { describe(): string } }).__recordToMarkdown?.describe() ?? "",
+  });
+  const { version } = chrome.runtime.getManifest();
+  return [`Record to Markdown ${version}`, ...results.map(({ result }) => result).filter(Boolean)].join("\n\n");
 }

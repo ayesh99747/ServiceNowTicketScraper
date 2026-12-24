@@ -1,4 +1,4 @@
-import { cleanMultiline, frameBody, htmlToText, isHidden, readText, singleLine } from "../../dom.ts";
+import { cleanMultiline, frameBody, htmlToText, isHidden, readText, singleLine, withoutSysIds } from "../../dom.ts";
 
 export interface FieldContext {
   doc: Document;
@@ -107,13 +107,10 @@ const READERS: ValueReader[] = [
   readVisible,
 ];
 
-const SYS_ID_LIST = /^[0-9a-f]{32}(\s*,\s*[0-9a-f]{32})*$/i;
-
 export function readValue(field: FieldContext): string {
   for (const read of READERS) {
     const value = read(field);
-    // A bare sys_id is an internal key, not something a person would read.
-    if (value !== null) return SYS_ID_LIST.test(value) ? "" : value;
+    if (value !== null) return withoutSysIds(value);
   }
   return "";
 }

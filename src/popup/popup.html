@@ -9,6 +9,11 @@
     <main id="message" class="message" role="status">
       <h1 id="message-title">Reading the page…</h1>
       <p id="message-body"></p>
+      <div id="structure" hidden>
+        <p>If the form is already showing, copy the page structure and send it to whoever maintains this extension. It lists component names and sizes, with no record text, values or IDs.</p>
+        <button type="button" id="copy-structure">Copy page structure</button>
+        <span id="structure-status" role="status"></span>
+      </div>
     </main>
 
     <div id="record" class="record" hidden>
@@ -16,7 +21,10 @@
         <h1 id="title"></h1>
         <span id="table" class="muted"></span>
       </header>
-      <ul id="warnings" class="warnings" aria-label="Warnings" aria-live="polite" hidden></ul>
+      <div id="notice" class="notice" hidden>
+        <ul id="warnings" aria-label="Warnings" aria-live="polite"></ul>
+        <button type="button" id="load-rest" title="Scrolls through the record on the page, then returns to where you were">Load the rest</button>
+      </div>
 
       <div class="columns">
         <section class="choices" aria-label="What to include">

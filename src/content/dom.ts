@@ -14,14 +14,48 @@ const styleOf = (el: Element) => el.ownerDocument.defaultView?.getComputedStyle(
 
 export const singleLine = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
 
+/** Parent in the rendered tree: through slots, and out of shadow roots to their host. */
+export function composedParent(el: Element): Element | null {
+  if (el.assignedSlot) return el.assignedSlot;
+  if (el.parentElement) return el.parentElement;
+  const root = el.getRootNode();
+  return root.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? ((root as ShadowRoot).host ?? null) : null;
+}
+
+/** The shadow root of `el`, even a closed one, which Chrome shows to extensions but not to the page. */
+export function shadowOf(el: Element): ShadowRoot | null {
+  if (el.shadowRoot) return el.shadowRoot;
+  // Only custom elements are worth asking about, and the call rejects anything that is not HTML.
+  if (!el.localName.includes("-") || el.namespaceURI !== "http://www.w3.org/1999/xhtml") return null;
+  return globalThis.chrome?.dom?.openOrClosedShadowRoot(el as HTMLElement) ?? null;
+}
+
+/** Every element below `root`, including those inside shadow roots, which selectors cannot reach. */
+export function* deepElements(root: Document | ShadowRoot | Element): Generator<Element> {
+  const own = root.nodeType === Node.ELEMENT_NODE ? shadowOf(root as Element) : null;
+  if (own) yield* deepElements(own);
+  for (const el of root.querySelectorAll("*")) {
+    yield el;
+    const shadow = shadowOf(el);
+    if (shadow) yield* deepElements(shadow);
+  }
+}
+
 /** True if `el`, or an ancestor below `boundary`, is not displayed. The boundary itself is not checked. */
 export function isHidden(el: Element, boundary: Element | null = null): boolean {
-  for (let node: Element | null = el; node && node !== boundary; node = node.parentElement) {
+  for (let node: Element | null = el; node && node !== boundary; node = composedParent(node)) {
     if (styleOf(node)?.display === "none") return true;
   }
   // Visibility is inherited, so it only counts if the boundary is not already hidden itself.
   const hides = (node: Element) => styleOf(node)?.visibility === "hidden";
   return hides(el) && !(boundary && hides(boundary));
+}
+
+function renderedChildren(el: Element): Iterable<Node> {
+  const shadow = shadowOf(el);
+  if (shadow) return shadow.childNodes;
+  const slotted = el.tagName === "SLOT" ? (el as HTMLSlotElement).assignedNodes() : [];
+  return slotted.length ? slotted : el.childNodes;
 }
 
 /**
@@ -51,7 +85,7 @@ export function readText(root: Element, skip: (el: Element) => boolean = () => f
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as Element;
-    if (SKIPPED_TAGS.has(el.tagName)) return;
+    if (el !== root && SKIPPED_TAGS.has(el.tagName)) return;
     if (el !== root && skip(el)) return;
     if (el.tagName === "BR") {
       out = `${out.replace(/[ \t]+$/, "")}\n`;
@@ -65,7 +99,7 @@ export function readText(root: Element, skip: (el: Element) => boolean = () => f
     if (block) newline(gap);
     if (el.tagName === "LI") out += "- ";
     const pre = style?.whiteSpace ? /^(pre|break-spaces)/.test(style.whiteSpace) : el.tagName === "PRE";
-    for (const child of el.childNodes) visit(child, pre);
+    for (const child of renderedChildren(el)) visit(child, pre);
     if (block) newline(gap);
     else if (el.tagName === "TD" || el.tagName === "TH") out += " ";
   };
@@ -97,3 +131,8 @@ export function frameBody(frame: Element): HTMLElement | null {
     return null;
   }
 }
+
+const SYS_ID_LIST = /^[0-9a-f]{32}(\s*,\s*[0-9a-f]{32})*$/i;
+
+/** Drops a bare sys_id, which is an internal key and not something a person would read. */
+export const withoutSysIds = (value: string) => (SYS_ID_LIST.test(value) ? "" : value);

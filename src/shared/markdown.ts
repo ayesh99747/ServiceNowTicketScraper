@@ -15,6 +15,7 @@ const blockquote = (text: string) =>
 
 function renderField(field: ExtractedField): string {
   const label = singleLine(field.label);
+  if (field.unread) return `- **${label}:** _(not loaded)_`;
   if (!field.value) return `- **${label}:** _(empty)_`;
   if (!field.value.includes("\n")) return `- **${label}:** ${field.value}`;
   return `- **${label}:**\n\n${blockquote(field.value).replace(/^/gm, "  ")}\n`;
@@ -49,9 +50,17 @@ export function includedEntries(record: RecordSnapshot, prefs: TablePreferences)
   return record.activity.entries.filter((entry) => prefs.activity[entry.kind]);
 }
 
+/** Warnings about the fields. Those the user left out do not matter, so they are not mentioned. */
+export function recordWarnings(record: RecordSnapshot, prefs: TablePreferences): string[] {
+  const unread = selectedFields(prefs, record.fields).filter((field) => field.unread).length;
+  if (!unread) return record.warnings;
+  const subject = unread === 1 ? "1 selected field has" : `${unread} selected fields have`;
+  return [...record.warnings, `${subject} not been loaded by the page, so the value is unknown.`];
+}
+
 export function renderMarkdown(record: RecordSnapshot, prefs: TablePreferences): string {
   const chosen = selectedFields(prefs, record.fields);
-  const fields = prefs.includeEmpty ? chosen : chosen.filter((field) => field.value);
+  const fields = prefs.includeEmpty ? chosen : chosen.filter((field) => field.value || field.unread);
   const entries = includedEntries(record, prefs);
   const wantsActivity = Object.values(prefs.activity).some(Boolean);
 
@@ -61,7 +70,8 @@ export function renderMarkdown(record: RecordSnapshot, prefs: TablePreferences):
       .filter(Boolean)
       .join("\n"),
   );
-  if (record.warnings.length) blocks.push(renderNotes(record.warnings));
+  const warnings = recordWarnings(record, prefs);
+  if (warnings.length) blocks.push(renderNotes(warnings));
   blocks.push(...renderFields(fields));
 
   if (wantsActivity && record.activity.present) {

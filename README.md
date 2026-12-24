@@ -2,7 +2,7 @@
 
 A Chrome extension that copies the ServiceNow record you are viewing to your clipboard as structured Markdown, ready to paste into an LLM your organisation has approved.
 
-It works on any table shown in the classic form, including custom ones. Fields are discovered from the page, so there is nothing to configure per table or instance.
+It works on any table, including custom ones, in the classic form and in configurable workspaces such as Service Operations Workspace. Fields are discovered from the page, so there is nothing to configure per table or instance.
 
 ## Install
 
@@ -27,6 +27,14 @@ After rebuilding, click the reload arrow on the extension's card.
 
 The popup updates while it is open if the page is still loading. Clicking on the page closes it, so load older activity first and then reopen it.
 
+### Workspaces
+
+Open the tab that shows the record's form, usually **Details**. An **Overview** tab has no form to read. If several records are open, the one on screen is used.
+
+If the form is showing but the popup says "No record found", click **Copy page structure** and send the result to whoever maintains the extension. It lists component names and sizes, with no record text, values or IDs. Never share the page's own source: it can contain a token for your session.
+
+Workspaces load fields and activity only as you scroll to them. Anything missing is listed as **Not loaded**. Click **Load the rest** to have the extension scroll through the record and then return to where you were. It can take a few seconds on a long record. Keep the popup open, because what it gathered is forgotten when it closes.
+
 ### What gets exported
 
 - **Fields** on every form tab, open or not. Fields hidden by a UI policy or client script, password fields and unsent comment drafts are left out. So are fields in a collapsed section when the form is not using tabs.
@@ -40,17 +48,18 @@ You are warned when:
 
 - the stream is still loading, or offers a control to load more
 - ServiceNow states a higher entry count than the page contains
-- 250 entries are loaded, which is ServiceNow's default display limit
+- 250 or more entries are present, which is ServiceNow's default display limit
 - the page's activity filter is hiding entries
 - an email's body has not been expanded
 - the oldest entry is over a day newer than the record's Created date, if the form shows it
 - the form has no activity stream
+- a workspace has not loaded some entries, or shows them shortened
 
-These are signs, not proof. ServiceNow does not always reveal that entries are missing, so no warning does not guarantee a complete history. The checks for a load control and an entry count recognise English text only.
+These are signs, not proof. ServiceNow does not always reveal that entries are missing, so no warning does not guarantee a complete history. The checks for a load control, a stated entry count and shortened posts recognise English text only. In a workspace, the extension cannot tell whether an activity filter is on or the form has unsaved edits.
 
 ## Privacy and permissions
 
-Everything happens in your browser. The extension makes no network requests and never clicks, edits or submits anything on the page. It reads only what ServiceNow has already sent to your browser.
+Everything happens in your browser. The extension makes no network requests and never clicks, edits or submits anything on the page. The one thing it can change is the scroll position, and only when you click **Load the rest**. It reads only what ServiceNow has already sent to your browser.
 
 | Permission | Why |
 | --- | --- |
@@ -71,6 +80,6 @@ Copied text can contain personal data and internal work notes. Check the preview
 | `npm run test:e2e` | Tests extraction and the built extension in Chromium. Run `npx playwright install chromium` once first |
 | `npm test` | Type check and all tests |
 
-The browser tests use mock pages in `tests/fixtures/pages.ts`, not a live instance.
+The browser tests use mock pages in `tests/fixtures`, not a live instance.
 
 To support another interface or fix a field that reads wrongly, see [docs/extending.md](docs/extending.md).

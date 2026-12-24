@@ -1,4 +1,5 @@
 import { singleLine } from "../../dom.ts";
+import { humanize } from "../humanize.ts";
 
 /**
  * The classic form renders each field in a container with the id `element.<table>.<field>`.
@@ -28,11 +29,6 @@ function tableOf(form: Element, doc: Document): string | null {
     (doc.location?.pathname ?? "").replace(/^.*\/|\.do$/g, ""),
   ];
   return candidates.find((name) => TABLE_NAME.test(name)) ?? null;
-}
-
-export function humanize(name: string): string {
-  const words = name.replace(/^[xu]_/, "").replace(/[._]+/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function findRecord(doc: Document): ClassicRecord | null {

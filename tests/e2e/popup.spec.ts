@@ -1,3 +1,4 @@
+import { WORKSPACE_PATH } from "../fixtures/workspace.ts";
 import { expect, test } from "./extension.ts";
 
 const box = (field: string) => `[data-field="${field}"] input`;
@@ -75,10 +76,27 @@ for (const table of ["problem", "change_request", "sc_req_item", "u_facility_tic
 test("explains itself when there is nothing to read", async ({ extension }) => {
   await extension.page.goto(`${extension.url}/now/sow/record/incident/1`);
   let popup = await extension.openPopup();
-  await expect.poll(() => popup.text("#message-title")).toBe("Workspace isn't supported yet");
+  await expect.poll(() => popup.text("#message-title")).toBe("No record found on this page");
+  expect(await popup.text("#message-body")).toContain("usually called Details");
   await extension.page.goto(`${extension.url}/incident_list.do`);
   popup = await extension.openPopup();
-  await expect.poll(() => popup.text("#message-title")).toBe("No record found on this page");
+  await expect.poll(() => popup.text("#message-body")).toContain("Open a single record");
+});
+
+test("loads the rest of a workspace record on request", async ({ extension }, info) => {
+  await extension.page.goto(`${extension.url}${WORKSPACE_PATH}`);
+  const popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#title")).toBe("INC0020002");
+  await expect.poll(() => popup.text("#warnings")).toMatch(/selected fields have not been loaded.*of 20 activity entries loaded/s);
+  await info.attach("workspace", { body: await popup.screenshot(), contentType: "image/png" });
+
+  await popup.click("#load-rest");
+  await expect.poll(() => popup.evaluate("document.querySelector('#notice').hidden"), { timeout: 12_000 }).toBe(true);
+  const preview = await popup.text("#preview");
+  expect(preview).toContain("- **Opened by:** System Administrator");
+  expect(preview).toContain("### 20. 2026-02-28 10:00:00 | Abel Tuter | Additional comments (customer-facing)");
+  expect(preview).not.toMatch(/WRONG|not loaded|do not export|hunter2/);
+  await info.attach("workspace-loaded", { body: await popup.screenshot(), contentType: "image/png" });
 });
 
 test("keeps the copy button in view when the window is short", async ({ extension }, info) => {
@@ -90,4 +108,25 @@ test("keeps the copy button in view when the window is short", async ({ extensio
   expect(await popup.evaluate("document.documentElement.scrollHeight > innerHeight")).toBe(true);
   expect(await popup.evaluate("document.querySelector('#copy').getBoundingClientRect().bottom <= innerHeight")).toBe(true);
   expect(await popup.evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+});
+
+test("reads a workspace form inside closed shadow roots", async ({ extension }) => {
+  await extension.page.goto(`${extension.url}/now/sow/record/incident/${"c".repeat(32)}`);
+  const popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#title")).toBe("INC0009009");
+  expect(await popup.text("#preview")).toContain("- **Short description:** Email is down");
+});
+
+test("copies the page structure without any record content when nothing is found", async ({ extension }, info) => {
+  await extension.page.goto(`${extension.url}/now/sow/record/incident/${"d".repeat(32)}`);
+  const popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#message-body")).toContain("usually called Details");
+  await popup.evaluate("navigator.clipboard.writeText = async (text) => { window.copied = text; }");
+  await popup.click("#copy-structure");
+  await expect.poll(() => popup.text("#structure-status")).toBe("Copied to clipboard");
+  await info.attach("structure", { body: await popup.screenshot(), contentType: "image/png" });
+  const copied = await popup.evaluate<string>("window.copied");
+  expect(copied).toContain("Frame /now/sow/record/*/*");
+  expect(copied).toMatch(/macroponent-<id> \(closed, .*has table\)\n sn-overview \(.*has name\)/);
+  expect(copied).not.toMatch(/secret|[0-9a-f]{32}/i);
 });

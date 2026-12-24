@@ -7,64 +7,71 @@ popup.ts ── page-connection.ts ──(one port per frame)── content/inde
    │                                                         │
 shared/markdown.ts, preferences.ts                  adapters/registry.ts
                                                              │
-                                                     adapters/classic/
+                                         adapters/classic/, adapters/workspace/
 ```
 
 When the popup opens, it injects `content.js` into every frame of the tab. Each frame asks the registry for a record and reports a `RecordSnapshot`, then reports again whenever the page changes. The popup uses the visible frame with the most fields.
 
 `RecordSnapshot`, in `src/shared/types.ts`, is the only thing the two sides share. The checklist, preferences, warnings and Markdown all work from it, so a new interface needs no changes there.
 
-| File in `src/content/adapters/classic/` | Responsibility |
+Both adapters are split the same way:
+
+| File | Responsibility |
 | --- | --- |
 | `record.ts` | Finds the form, its table and the record's identity |
 | `fields.ts` | Finds fields and decides which are visible, their labels and sections |
 | `values.ts` | Reads a field's displayed value |
 | `activity.ts` | Reads and classifies activity entries |
-| `completeness.ts` | Looks for signs of missing history |
+| `classic/completeness.ts` | Looks for signs of missing history in the classic form |
+| `workspace/load-rest.ts` | Scrolls through the record when the user asks |
+
+`journals.ts`, `history.ts` and `humanize.ts` beside them hold what the adapters share.
 
 ## Fix or add a field type
 
-`values.ts` holds an ordered list of readers. Each returns the displayed value, `""` for an empty field, or `null` to pass to the next reader.
+Each adapter's `values.ts` holds an ordered list of readers. Each returns the displayed value, `""` for an empty field, or `null` to pass to the next reader.
 
 1. Copy the field's HTML from the page (right-click the field, then Inspect) and remove any real data.
-2. Add it to `tests/fixtures/pages.ts`, with the value you expect in `tests/e2e/extraction.spec.ts`.
+2. Add it to `tests/fixtures/pages.ts` with the value you expect in `tests/e2e/extraction.spec.ts`, or to their `workspace` counterparts.
 3. Write a reader and add it to `READERS`, above any more general reader that would claim the field first.
 
 ## Add an interface
 
-Taking Service Operations Workspace as the example:
-
-1. Create `src/content/adapters/workspace/index.ts`:
+1. Create a folder in `src/content/adapters/` that exports an `ExtractionAdapter`:
 
    ```ts
    import type { ExtractionAdapter } from "../adapter.ts";
 
-   export const workspaceAdapter: ExtractionAdapter = {
-     id: "workspace",
+   export const portalAdapter: ExtractionAdapter = {
+     id: "portal",
      extract(doc) {
-       // Return null quickly when this is not a workspace record: this runs on every page change.
+       // Return null quickly when this is not your interface: this runs on every page change.
        return null;
      },
    };
    ```
 
-2. Add it to `adapters` in `registry.ts`, and stop `unsupportedInterface` from reporting it.
+2. Add it to `adapters` in `registry.ts`.
 3. Add mock pages and tests.
+
+If the interface loads parts of a record on demand, mark missing fields `unread`, count missing entries in `activity.unread`, and implement `loadRest`. The popup then offers **Load the rest**.
 
 ### Rules for adapters
 
-- Only read. Do not click, focus, scroll or fetch, and do not keep record data between calls.
+- Only read. Do not click, focus or fetch, and do not keep record data between calls. Scroll only in `loadRest`, and restore the position afterwards.
 - Use stable names for `field.name`, because saved choices depend on them. Use the platform's column names where the page has them, so choices carry over between interfaces.
 - Return displayed values, never a bare sys_id.
 - Return entries oldest first. `resolveChronology` in `src/shared/chronology.ts` handles the date formats.
 - Mark an entry `comment` only when you are sure customers can see it. Otherwise use `other`, which keeps ServiceNow's label.
 - Put anything that makes the export less trustworthy in `warnings`.
 
-### What is different about workspaces
+## How workspaces differ
 
-These need confirming against a real instance:
+The component names come from public code that reads live workspaces, and are listed at the top of `workspace/record.ts`. A ServiceNow upgrade can change them, so look there first if workspaces stop working.
 
-- The page is built from nested web components, so `querySelectorAll` on the document finds almost nothing. You need a helper that also searches each element's `shadowRoot`. For closed roots, content scripts can use `chrome.dom.openOrClosedShadowRoot(element)`.
-- The `MutationObserver` in `content/index.ts` does not see inside shadow roots. Observe each root you search as well, or live updates will not work.
-- Several records can be open in tabs within one page. Use the one that is visible.
-- Long forms and activity lists may only render what is on screen. If so, warn that the history may be incomplete.
+`findRecord` starts from the fields and works outwards to the form, because the wrappers vary between versions. If it had to guess at the form, the snapshot carries a warning. When it finds nothing, the popup offers **Copy page structure** (`src/content/structure.ts`), which shows how the page is built without its content.
+
+- **Shadow roots.** Selectors on the document do not reach inside web components. Use `deepElements`, `composedParent` and `readText` from `dom.ts`, which do. For an element's own shadow root use `shadowOf`, which also reads closed ones.
+- **Several records in one page.** Records in other workspace tabs stay in the page, hidden. Always start from `findRecord`, which picks the one on screen.
+- **On-demand rendering.** An empty shell means "not loaded", not "empty". A field can be dropped again when it leaves the screen, so `merge.ts` keeps its value until the popup closes.
+- **Codes and labels.** A dropdown's `value` attribute is the stored code. Read the text shown on it.

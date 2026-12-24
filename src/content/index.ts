@@ -1,5 +1,9 @@
-import { PORT_NAME, type FrameReport } from "../shared/protocol.ts";
-import { extractRecord, unsupportedInterface } from "./adapters/registry.ts";
+import { PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
+import type { RecordSnapshot } from "../shared/types.ts";
+import { emptyPageHint, extractRecord, loadRest } from "./adapters/registry.ts";
+import { deepElements, shadowOf } from "./dom.ts";
+import { fillUnread } from "./merge.ts";
+import { describeStructure } from "./structure.ts";
 
 /**
  * Injected into every frame each time the popup opens. Reports the record in this frame and keeps
@@ -10,26 +14,34 @@ const SETTLE_MS = 200;
 const MAX_WAIT_MS = 1000;
 
 interface Handle {
+  /** Called by the popup when the user asks for the page structure. */
+  describe(): string;
   dispose(): void;
 }
 const shared = globalThis as typeof globalThis & { __recordToMarkdown?: Handle };
-
-function report(): FrameReport {
-  return {
-    snapshot: extractRecord(document),
-    visible: window.innerWidth > 0 && window.innerHeight > 0,
-    unsupportedInterface: window === window.top ? unsupportedInterface(location) : null,
-  };
-}
 
 function serve(port: chrome.runtime.Port): () => void {
   let last = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pendingSince = 0;
+  /** Held only while the popup is open, and gone with it. */
+  let snapshot: RecordSnapshot | null = null;
+  let loading: AbortController | null = null;
+
+  const report = (): FrameReport => {
+    snapshot = fillUnread(extractRecord(document), snapshot);
+    return {
+      snapshot,
+      visible: window.innerWidth > 0 && window.innerHeight > 0,
+      hint: window === window.top ? emptyPageHint(location) : null,
+      loadingRest: loading !== null,
+    };
+  };
 
   const send = () => {
     timer = undefined;
     pendingSince = 0;
+    observeNewRoots();
     const next = report();
     const serialized = JSON.stringify(next);
     if (serialized === last) return;
@@ -44,18 +56,45 @@ function serve(port: chrome.runtime.Port): () => void {
   };
 
   const observer = new MutationObserver(schedule);
-  observer.observe(document, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ["class", "style", "value", "aria-busy"],
+  const observed = new WeakSet<Node>();
+  const observe = (root: Node) => {
+    if (observed.has(root)) return;
+    observed.add(root);
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["class", "style", "value", "aria-busy", "aria-checked"],
+    });
+  };
+  // Changes inside a shadow root are not reported to observers outside it.
+  const observeNewRoots = () => {
+    observe(document);
+    for (const el of deepElements(document)) {
+      const shadow = shadowOf(el);
+      if (shadow) observe(shadow);
+    }
+  };
+
+  port.onMessage.addListener(async (message: LoadRestRequest) => {
+    if (message.type !== "load-rest" || loading) return;
+    loading = new AbortController();
+    const { signal } = loading;
+    send();
+    try {
+      await loadRest(document, () => !signal.aborted && send(), signal);
+    } finally {
+      loading = null;
+      if (!signal.aborted) send();
+    }
   });
   document.addEventListener("input", schedule, true);
   document.addEventListener("change", schedule, true);
   window.addEventListener("resize", schedule);
 
   const stop = () => {
+    loading?.abort();
     clearTimeout(timer);
     observer.disconnect();
     document.removeEventListener("input", schedule, true);
@@ -77,6 +116,7 @@ function install(): Handle {
   };
   chrome.runtime.onConnect.addListener(onConnect);
   return {
+    describe: () => describeStructure(document),
     dispose() {
       for (const stop of stops) stop();
       chrome.runtime.onConnect.removeListener(onConnect);

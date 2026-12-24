@@ -18,6 +18,7 @@ const record: RecordSnapshot = {
   activity: {
     present: true,
     loading: false,
+    unread: 0,
     warnings: ["Older activity has not been loaded."],
     entries: [
       { kind: "comment", label: "Additional comments", author: "Abel", timestamp: "2026-01-01", text: "Hi\nthere", changes: [] },

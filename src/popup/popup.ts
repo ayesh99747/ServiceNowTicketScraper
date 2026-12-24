@@ -1,4 +1,4 @@
-import { includedEntries, renderMarkdown } from "../shared/markdown.ts";
+import { includedEntries, recordWarnings, renderMarkdown } from "../shared/markdown.ts";
 import {
   isSelected,
   loadPreferences,
@@ -9,7 +9,7 @@ import {
   type TablePreferences,
 } from "../shared/preferences.ts";
 import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
-import { bestReport, watchPage, type PageState } from "./page-connection.ts";
+import { bestReport, readStructure, watchPage, type PageState } from "./page-connection.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,6 +25,8 @@ let record: RecordSnapshot | null = null;
 let prefs: TablePreferences | null = null;
 let markdown = "";
 let renderedFields = "";
+let loadingRest = false;
+let requestRest = () => {};
 
 function element(tag: string, text = "", className = ""): HTMLElement {
   const el = document.createElement(tag);
@@ -50,18 +52,19 @@ function update(change: (prefs: TablePreferences) => TablePreferences): void {
   renderOutput();
 }
 
-function showMessage(title: string, body = ""): void {
+function showMessage(title: string, body = "", canDescribe = false): void {
   $("record").hidden = true;
   $("message").hidden = false;
   $("message-title").textContent = title;
   $("message-body").textContent = body;
+  $("structure").hidden = !canDescribe;
 }
 
 function fieldChoice(field: ExtractedField, current: TablePreferences): HTMLElement {
   const row = choice(field.label, isSelected(current, field.name), (on) => update((p) => setSelected(p, field.name, on)));
   row.dataset.field = field.name;
   row.title = field.name;
-  row.append(element("span", field.value.replace(/\s+/g, " ").slice(0, 120) || "Empty", "value"));
+  row.append(element("span", field.value.replace(/\s+/g, " ").slice(0, 120) || (field.unread ? "Not loaded" : "Empty"), "value"));
   return row;
 }
 
@@ -115,6 +118,18 @@ function renderOutput(): void {
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
   $("size").textContent = `${markdown.length.toLocaleString()} characters, ${entries} activity ${entries === 1 ? "entry" : "entries"}`;
   $("status").textContent = "";
+  renderNotice(record, prefs);
+}
+
+function renderNotice(current: RecordSnapshot, choices: TablePreferences): void {
+  const warnings = [...recordWarnings(current, choices), ...current.activity.warnings];
+  const more = current.activity.unread > 0 || current.fields.some((field) => field.unread);
+  $("notice").hidden = !warnings.length && !more;
+  $("warnings").replaceChildren(...warnings.map((warning) => element("li", warning)));
+  const button = $<HTMLButtonElement>("load-rest");
+  button.hidden = !more && !loadingRest;
+  button.disabled = loadingRest;
+  button.textContent = loadingRest ? "Loading…" : "Load the rest";
 }
 
 function renderRecord(next: RecordSnapshot, current: TablePreferences): void {
@@ -122,10 +137,6 @@ function renderRecord(next: RecordSnapshot, current: TablePreferences): void {
   $("record").hidden = false;
   $("title").textContent = next.displayValue || next.tableLabel;
   $("table").textContent = next.displayValue ? next.tableLabel : "";
-
-  const warnings = [...next.warnings, ...next.activity.warnings];
-  $("warnings").hidden = !warnings.length;
-  $("warnings").replaceChildren(...warnings.map((warning) => element("li", warning)));
 
   renderFields(current, next.fields);
   renderActivity(current, next);
@@ -140,16 +151,15 @@ async function onPageChange(state: PageState): Promise<void> {
     showMessage("This page can't be read", "Open a ServiceNow record in this tab, then click the extension again.");
     return;
   }
-  const next = bestReport(state.reports)?.snapshot ?? null;
+  const best = bestReport(state.reports);
+  const next = best?.snapshot ?? null;
+  loadingRest = best?.loadingRest ?? false;
+  requestRest = state.loadRest;
   const changedTable = next?.table !== record?.table;
   record = next;
   if (!next) {
-    const unsupported = state.reports.find((report) => report.unsupportedInterface)?.unsupportedInterface;
-    if (unsupported) {
-      showMessage(`${unsupported} isn't supported yet`, "Open this record in the classic form to copy it.");
-    } else {
-      showMessage("No record found on this page", "Open a single record, such as an incident, in the classic form. If it is still loading, it will appear here when it is ready.");
-    }
+    const hint = state.reports.find((report) => report.hint)?.hint;
+    showMessage("No record found on this page", hint ?? "Open a single record, such as an incident. If it is still loading, it will appear here when it is ready.", true);
     return;
   }
   if (changedTable || !prefs) {
@@ -173,6 +183,16 @@ async function copy(): Promise<void> {
   }
 }
 
+async function copyStructure(tabId: number): Promise<void> {
+  const status = $("structure-status");
+  try {
+    await navigator.clipboard.writeText(await readStructure(tabId));
+    status.textContent = "Copied to clipboard";
+  } catch {
+    status.textContent = "Copy failed. Reload the page and try again.";
+  }
+}
+
 function selectAll(selected: boolean): void {
   update((p) => setAllSelected(p, selected));
   for (const box of $("fields").querySelectorAll("input")) box.checked = selected;
@@ -188,9 +208,14 @@ $<HTMLInputElement>("include-link").addEventListener("change", (event) => {
   const includeLink = (event.target as HTMLInputElement).checked;
   update((p) => ({ ...p, includeLink }));
 });
+$("load-rest").addEventListener("click", () => requestRest());
 $("copy").addEventListener("click", () => void copy());
 
 void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
   if (tab?.id === undefined) showMessage("This page can't be read");
-  else watchPage(tab.id, (state) => void onPageChange(state));
+  else {
+    const { id } = tab;
+    $("copy-structure").addEventListener("click", () => void copyStructure(id));
+    watchPage(id, (state) => void onPageChange(state));
+  }
 });

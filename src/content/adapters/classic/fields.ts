@@ -1,6 +1,7 @@
 import type { ExtractedField } from "../../../shared/types.ts";
 import { isHidden, singleLine } from "../../dom.ts";
-import { FIELD_CONTAINER, humanize, type ClassicRecord } from "./record.ts";
+import { humanize } from "../humanize.ts";
+import { FIELD_CONTAINER, type ClassicRecord } from "./record.ts";
 import { readValue } from "./values.ts";
 
 const SECTION = ".tabs2_section, [tab_caption], [data-section-id]";
