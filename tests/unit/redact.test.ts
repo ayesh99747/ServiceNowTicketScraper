@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { buildExport } from "../../src/shared/export.ts";
 import { renderMarkdown } from "../../src/shared/markdown.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
 import { defaultRedaction, parseDomains, parsePatterns, redactRecord } from "../../src/shared/redact.ts";
@@ -56,10 +57,10 @@ test("still checks inside a sensitive field that was left in", () => {
 });
 test("covers the record link and a sensitive number in the heading", () => {
   const { record: out } = run(record([field("number", "INC1")]), ["number"]);
-  const output = renderMarkdown(out, { ...defaultPreferences(), includeLink: true }, ["A note"]);
+  const output = renderMarkdown(buildExport(out, { ...defaultPreferences(), includeLink: true }, { now: new Date(0), boundary: "x", redacted: 2 }));
   assert.match(output, /^# Incident \[SENSITIVE_1\]\n/);
-  assert.match(output, /\*\*Link:\*\* \[INTERNAL_URL_1\]/);
-  assert.match(output, /_Note: A note_/);
+  assert.match(output, /- Link: \[INTERNAL_URL_1\]/);
+  assert.match(output, /Redaction: Enabled, 2 values replaced[\s\S]*may have missed some/);
   assert.ok(!/INC1|example\.com/.test(output));
 });
 test("keeps ticket numbers, dates and table names", () => {

@@ -22,9 +22,9 @@ let shown = "";
 let previewed = "";
 
 /** The findings in this export, with how often each occurs. Those left in stay listed, so they can be taken out again. */
-export function findingsIn(markdown: string, findings: Finding[]): { finding: Finding; count: number }[] {
+export function findingsIn(exported: string, findings: Finding[]): { finding: Finding; count: number }[] {
   return findings
-    .map((finding) => ({ finding, count: finding.kept ? 1 : markdown.split(finding.token).length - 1 }))
+    .map((finding) => ({ finding, count: finding.kept ? 1 : exported.split(finding.token).length - 1 }))
     .filter(({ count }) => count);
 }
 
@@ -68,17 +68,17 @@ export function showFindings(items: { finding: Finding; count: number }[]): void
   $("no-findings").hidden = items.length > 0;
 }
 
-/** Shows the Markdown with its placeholders marked. The text itself is exactly what gets copied. */
-export function showPreview(markdown: string, findings: Finding[]): void {
+/** Shows the export with its placeholders marked. The text itself is exactly what gets copied. */
+export function showPreview(exported: string, findings: Finding[]): void {
   const originals = new Map(findings.filter(({ kept }) => !kept).map(({ token, text }) => [token, text]));
   const preview = $("preview");
   // Redrawing would lose the user's text selection.
-  const next = JSON.stringify([markdown, ...originals]);
+  const next = JSON.stringify([exported, ...originals]);
   if (next === previewed) return;
   previewed = next;
   const scrolled = preview.scrollTop;
   preview.replaceChildren(
-    ...markdown.split(/(\[[A-Z_]+_\d+\])/).map((part) => {
+    ...exported.split(/(\[[A-Z_]+_\d+\])/).map((part) => {
       const original = originals.get(part);
       if (original === undefined) return part;
       const mark = document.createElement("mark");

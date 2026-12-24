@@ -63,10 +63,10 @@ export function refresh(prefs: TablePreferences, presets: Preset[]): TablePrefer
 }
 
 /** What is wrong with a name, or null if it can be used. `ownId` is the preset being renamed. */
-export function nameProblem(name: string, presets: Preset[], ownId?: string): string | null {
+export function nameProblem(name: string, presets: { id: string; name: string }[], ownId?: string, kind = "preset"): string | null {
   const wanted = name.trim().toLowerCase();
   if (!wanted) return "Enter a name.";
-  return presets.some((preset) => preset.id !== ownId && preset.name.toLowerCase() === wanted) ? "A preset with this name already exists." : null;
+  return presets.some((preset) => preset.id !== ownId && preset.name.toLowerCase() === wanted) ? `A ${kind} with this name already exists.` : null;
 }
 
 const storageKey = (table: string) => `presets:${table}`;

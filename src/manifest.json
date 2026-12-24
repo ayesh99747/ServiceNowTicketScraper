@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Record to Markdown for ServiceNow",
   "short_name": "Record to Markdown",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Copy the ServiceNow record you are viewing as clean, structured Markdown. Read-only, and everything stays on your computer.",
   "minimum_chrome_version": "123",
   "permissions": ["activeTab", "scripting", "storage"],

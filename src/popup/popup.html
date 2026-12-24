@@ -78,6 +78,30 @@
           </div>
         </section>
         <section class="output" aria-label="Preview">
+          <div class="output-bar">
+            <div class="row">
+              <label for="format">Format</label>
+              <select id="format">
+                <option value="markdown">Markdown</option>
+                <option value="text">Plain text</option>
+                <option value="json">JSON</option>
+              </select>
+              <label for="prompt">Prompt</label>
+              <select id="prompt" title="Instructions for the LLM, placed before the record"></select>
+              <button type="button" id="prompt-edit" class="link">New</button>
+            </div>
+            <form id="prompt-form" hidden>
+              <input id="prompt-name" type="text" autocomplete="off" placeholder="Name" aria-label="Prompt name" />
+              <textarea id="prompt-text" rows="7" placeholder="What the LLM should do with the record" aria-label="Prompt text"></textarea>
+              <p id="prompt-problem" role="alert"></p>
+              <div class="row">
+                <button class="link">Save</button>
+                <button type="button" id="prompt-save-new" class="link">Save as new</button>
+                <button type="button" id="prompt-remove" class="link"></button>
+                <button type="button" id="prompt-cancel" class="link">Cancel</button>
+              </div>
+            </form>
+          </div>
           <div class="redaction">
             <label class="switch"><input type="checkbox" id="redact" /><span>Redact sensitive data</span></label>
             <div id="redaction-body" hidden>
@@ -95,7 +119,7 @@
               </details>
             </div>
           </div>
-          <pre id="preview" class="scroll" tabindex="0" aria-label="Markdown preview"></pre>
+          <pre id="preview" class="scroll" tabindex="0" aria-label="Export preview"></pre>
         </section>
       </div>
 

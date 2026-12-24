@@ -75,7 +75,7 @@ function readCard(card: Element, labels: JournalLabels): ActivityEntry {
 export function extractActivity(record: ClassicRecord, createdOn: string): ActivityHistory {
   const stream = record.doc.querySelector(STREAM);
   if (!stream) {
-    return { present: false, loading: false, unread: 0, entries: [], warnings: ["This form does not show an activity stream, so no comments or work notes were captured."] };
+    return { present: false, loading: false, unread: 0, entries: [], incomplete: true, warnings: ["This form does not show an activity stream, so no comments or work notes were captured."] };
   }
 
   const labels = journalLabels(record);
@@ -96,6 +96,7 @@ export function extractActivity(record: ClassicRecord, createdOn: string): Activ
     createdOn,
     format: chronology.format,
   });
+  const incomplete = warnings.length > 0;
   if (!chronology.certain) warnings.push(UNCERTAIN_ORDER);
-  return { present: true, loading, unread: 0, entries, warnings };
+  return { present: true, loading, unread: 0, entries, warnings, incomplete };
 }

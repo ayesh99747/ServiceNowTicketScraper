@@ -1,5 +1,8 @@
 import { loadPins, savePins, selectPopulated } from "../shared/field-tools.ts";
-import { includedEntries, includedFields, recordWarnings, renderMarkdown } from "../shared/markdown.ts";
+import { buildExport, type ExportFormat, includedEntries, includedFields, recordWarnings } from "../shared/export.ts";
+import { renderJson } from "../shared/json.ts";
+import { renderMarkdown } from "../shared/markdown.ts";
+import { renderText } from "../shared/plain-text.ts";
 import {
   defaultPreferences,
   includesActivity,
@@ -11,10 +14,12 @@ import {
   type TablePreferences,
 } from "../shared/preferences.ts";
 import { applyPreset, capture, differs, loadPresets, type Preset, refresh, savePresets } from "../shared/presets.ts";
-import { defaultRedaction, loadRedaction, REDACTION_NOTE, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields } from "../shared/redact.ts";
+import { defaultRedaction, loadRedaction, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields } from "../shared/redact.ts";
+import { allPrompts, loadOutput, type OutputSettings, type Prompt, saveOutput, savePrompts } from "../shared/prompts.ts";
 import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
 import { $, choice, element } from "./dom.ts";
 import { renderFieldList, setUpFieldList, showSelection } from "./field-list.ts";
+import { setUpOutput, showOutputSettings } from "./output-bar.ts";
 import { bestReport, readStructure, watchPage, type PageState } from "./page-connection.ts";
 import { renderPresets, setUpPresets } from "./preset-bar.ts";
 import { findingsIn, setUpRedaction, showFindings, showPreview, showRedactionSettings } from "./redaction-panel.ts";
@@ -37,7 +42,12 @@ let keptValues = new Set<string>();
 let keptFor = "";
 /** Names of the fields listed first on this table. */
 let pinned = new Set<string>();
-let markdown = "";
+let output: OutputSettings = { format: "markdown", promptId: null };
+let savedPrompts: Prompt[] = [];
+/** Exactly what is shown and copied. */
+let exported = "";
+const boundary = crypto.randomUUID().slice(0, 8);
+const RENDERERS: Record<ExportFormat, typeof renderMarkdown> = { markdown: renderMarkdown, text: renderText, json: renderJson };
 let loadingRest = false;
 let requestRest = () => {};
 let openForm: (() => void) | null = null;
@@ -120,16 +130,19 @@ function renderActivity(current: TablePreferences, { activity }: RecordSnapshot)
 function renderOutput(): void {
   if (!record || !prefs) return;
   const redacted = redactRecord(record, redaction, sensitiveFields, keptValues);
-  markdown = renderMarkdown(redacted.record, prefs);
-  const findings = findingsIn(markdown, redacted.findings);
+  const context = { now: new Date(), boundary };
+  const render = (replaced: number, prompt = "") =>
+    RENDERERS[output.format](buildExport(redacted.record, prefs!, { ...context, redacted: redaction.enabled ? replaced : null }), prompt);
+  // The count goes into the export, and is only known once it has been written.
+  const findings = findingsIn(render(0), redacted.findings);
   const replaced = findings.filter(({ finding }) => !finding.kept).length;
-  if (replaced) markdown = renderMarkdown(redacted.record, prefs, [REDACTION_NOTE]);
-  showPreview(markdown, findings.map(({ finding }) => finding));
+  exported = render(replaced, allPrompts(savedPrompts).find(({ id }) => id === output.promptId)?.text);
+  showPreview(exported, findings.map(({ finding }) => finding));
   showFindings(findings);
   const chosen = includedFields(record, prefs).length;
   const entries = includedEntries(record, prefs).length;
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
-  $("size").textContent = `${markdown.length.toLocaleString()} characters, ${entries} activity ${entries === 1 ? "entry" : "entries"}${redaction.enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
+  $("size").textContent = `${exported.length.toLocaleString()} characters, ${entries} activity ${entries === 1 ? "entry" : "entries"}${redaction.enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
   $("status").textContent = "";
   renderNotice(record, prefs);
   renderPrivacy(chosen, record, prefs);
@@ -208,6 +221,7 @@ async function onPageChange(state: PageState): Promise<void> {
     const saved = await loadPresets(next.table, stored.preset?.id);
     const protection = await loadRedaction(next.table);
     const pins = await loadPins(next.table);
+    await outputReady;
     // A newer report may have arrived while loading. It rendered nothing, so carry on with it.
     if ((record as RecordSnapshot | null)?.table !== next.table) return;
     if (!prefs) {
@@ -224,9 +238,10 @@ async function onPageChange(state: PageState): Promise<void> {
 }
 
 async function copy(): Promise<void> {
+  renderOutput(); // For the time of the export.
   const status = $("status");
   try {
-    await navigator.clipboard.writeText(markdown);
+    await navigator.clipboard.writeText(exported);
     status.textContent = "Copied to clipboard";
   } catch {
     status.textContent = "Copy failed. Select the preview text and copy it.";
@@ -289,6 +304,33 @@ setUpPresets({
     const id = prefs.preset?.id;
     presets = await savePresets(record.table, presets.filter((preset) => preset.id !== id));
     replaceChoices(defaultPreferences());
+  },
+});
+
+const outputReady = loadOutput().then(({ settings, saved }) => {
+  output = settings;
+  savedPrompts = saved;
+  showOutputSettings({ settings, saved });
+});
+
+function changeOutput(settings: Partial<OutputSettings>): void {
+  output = { ...output, ...settings };
+  void saveOutput(output);
+  showOutputSettings({ settings: output, saved: savedPrompts });
+  renderOutput();
+}
+
+setUpOutput({
+  change: changeOutput,
+  save(prompt) {
+    savedPrompts = [...savedPrompts.filter(({ id }) => id !== prompt.id), prompt];
+    void savePrompts(savedPrompts);
+    changeOutput({ promptId: prompt.id });
+  },
+  remove(removed) {
+    savedPrompts = savedPrompts.filter(({ id }) => id !== removed);
+    void savePrompts(savedPrompts);
+    changeOutput({ promptId: allPrompts(savedPrompts).some(({ id }) => id === removed) ? removed : null });
   },
 });
 

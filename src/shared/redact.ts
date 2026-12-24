@@ -142,9 +142,6 @@ export function redactRecord(
 
 const keyOf = (kind: Kind, text: string) => `${kind}:${text.replace(/\s+/g, " ").trim().toLowerCase()}`;
 
-export const REDACTION_NOTE =
-  "Some values were replaced by placeholders in square brackets. The same placeholder always stands for the same value. This was done automatically and may have missed some.";
-
 const SETTINGS_KEY = "redaction";
 const fieldsKey = (table: string) => `sensitive:${table}`;
 

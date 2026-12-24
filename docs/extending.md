@@ -5,14 +5,14 @@
 ```
 popup.ts ── page-connection.ts ──(one port per frame)── content/index.ts
    │                                                         │
-shared/markdown.ts, preferences.ts                  adapters/registry.ts
+shared/export.ts, preferences.ts                    adapters/registry.ts
                                                              │
                                          adapters/classic/, adapters/workspace/
 ```
 
 When the popup opens, it injects `content.js` into every frame of the tab. Each frame asks the registry for a record and reports a `RecordSnapshot`, then reports again whenever the page changes. The popup uses the visible frame with the most fields.
 
-`RecordSnapshot`, in `src/shared/types.ts`, is the only thing the two sides share. The checklist, preferences, warnings and Markdown all work from it, so a new interface needs no changes there.
+`RecordSnapshot`, in `src/shared/types.ts`, is the only thing the two sides share. The checklist, preferences, warnings and exports all work from it, so a new interface needs no changes there.
 
 Both adapters are split the same way:
 
@@ -28,6 +28,12 @@ Both adapters are split the same way:
 | `workspace/load-rest.ts` | Scrolls through the record when the user asks |
 
 `journals.ts`, `history.ts` and `humanize.ts` beside them hold what the adapters share.
+
+## Add or change an export format
+
+`buildExport` in `src/shared/export.ts` decides what an export says: which fields and entries, the counts and the warnings. `markdown.ts`, `plain-text.ts` and `json.ts` beside it only decide how that is written. For a new format, add a renderer, list it in `RENDERERS` in `popup.ts`, `FORMATS` in `prompts.ts` and `FORMAT_NAMES` in `output-bar.ts`, and add the option to `popup.html`.
+
+Record text must never be able to pass for the export's own structure, and placeholders such as `[EMAIL_1]` must come through unchanged, since the preview looks for them. `code-blocks.ts` decides what looks like code. An adapter sets `multiline` on fields that hold free text, and `incomplete` when a warning means that something is missing.
 
 ## Add something to detect
 

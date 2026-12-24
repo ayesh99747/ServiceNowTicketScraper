@@ -74,6 +74,7 @@ export function extractFields({ form, shells, table }: WorkspaceRecord): Workspa
       section: titleOf(section) || humanize(table),
       value: rendered ? readValue(shell, parts) : "",
       ...(!rendered && { unread: true }),
+      ...((/html|wiki/i.test(type) || parts.some((el) => el.matches("textarea, iframe, [contenteditable='true']"))) && { multiline: true }),
     });
   }
 

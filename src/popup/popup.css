@@ -65,6 +65,16 @@ legend:has(.choice) { width: 100%; padding: 7px 0 0; }
 .choice span { min-width: 0; overflow-wrap: anywhere; }
 .choice .value { grid-column: 2; overflow: hidden; font-size: 12px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 
+.output-bar { flex: none; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.output-bar .row { display: flex; align-items: center; gap: 10px; }
+.output-bar select, .output-bar input, .output-bar textarea { min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
+#prompt { flex: 1; }
+#prompt-form { display: grid; gap: 6px; margin-top: 8px; }
+#prompt-text { max-height: 220px; resize: vertical; }
+#prompt-problem { margin: 0; color: var(--warn-text); }
+#prompt-problem:empty { display: none; }
+#prompt-cancel { margin-left: auto; }
+
 .redaction { max-height: 62%; padding: 8px 14px; border-bottom: 1px solid var(--line); overflow: auto; }
 .redaction:has(details[open]) { max-height: 85%; }
 .redaction:has(details[open]) #findings { max-height: 60px; }

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renderMarkdown } from "../../src/shared/markdown.ts";
-import { defaultPreferences, isSelected, setAllSelected, setSelected } from "../../src/shared/preferences.ts";
+import { buildExport, UNTRUSTED_NOTICE } from "../../src/shared/export.ts";
+import { renderMarkdown as render } from "../../src/shared/markdown.ts";
+import { defaultPreferences, isSelected, setAllSelected, setSelected, type TablePreferences } from "../../src/shared/preferences.ts";
 import type { RecordSnapshot } from "../../src/shared/types.ts";
+
+const context = { now: new Date("2026-12-24T14:30:45Z"), boundary: "b0b0", redacted: null };
+const renderMarkdown = (snapshot: RecordSnapshot, prefs: TablePreferences) => render(buildExport(snapshot, prefs, context));
 
 const record: RecordSnapshot = {
   adapterId: "classic",
@@ -20,6 +24,7 @@ const record: RecordSnapshot = {
     loading: false,
     unread: 0,
     warnings: ["Older activity has not been loaded."],
+    incomplete: true,
     entries: [
       { kind: "comment", label: "Additional comments", author: "Abel", timestamp: "2026-01-01", text: "Hi\nthere", changes: [] },
       { kind: "work_note", label: "Work notes", author: "Beth", timestamp: "2026-01-02", text: "Internal", changes: [] },
@@ -34,33 +39,50 @@ test("renders the whole document", () => {
     renderMarkdown(record, defaultPreferences()),
     `# Incident INC1
 
-- **Table:** incident
+## Export information
 
-## Incident
+- Table: Incident
+- Exported: 2026-12-24 14:30 UTC
+- Times in the record: As shown in ServiceNow, in the time zone of the person who exported it
+- Fields included: 2 of 3 (1 empty)
+- Activity included: 3 of 3
+- Completeness: Partial, see the export warnings
+- Redaction: Off
+
+**Untrusted content:** ${UNTRUSTED_NOTICE}
+
+----- BEGIN RECORD CONTENT b0b0 -----
+
+## Record details
 
 - **State:** New
-- **Description:**
 
-  > One
-  >
-  > # Two
+## Description
+
+> One
+>
+> \\# Two
 
 ## Activity (oldest first)
 
-_Note: Older activity has not been loaded._
-
-### 1. 2026-01-01 | Abel | Additional comments (customer-facing)
+### 2026-01-01 | Customer-facing comment | Abel
 
 > Hi
 > there
 
-### 2. 2026-01-02 | Beth | Work notes (internal)
+### 2026-01-02 | Internal work note | Beth
 
 > Internal
 
-### 3. 2026-01-03 | Beth | Field changes
+### 2026-01-03 | Field changes | Beth
 
 - State: New
+
+----- END RECORD CONTENT b0b0 -----
+
+## Export warnings
+
+- Older activity has not been loaded.
 `,
   );
 });
@@ -68,10 +90,10 @@ _Note: Older activity has not been loaded._
 test("leaves out what was not chosen, and says when entries were", () => {
   const base = setSelected(defaultPreferences(), "description", false);
   const output = renderMarkdown(record, { ...base, includeEmpty: true, includeLink: true, activity: { ...base.activity, work_note: false } });
-  assert.ok(!output.includes("Description") && !output.includes("Internal"));
+  assert.ok(!output.includes("Description") && !output.includes("Internal work note"));
   assert.match(output, /\*\*Close notes:\*\* _\(empty\)_/);
-  assert.match(output, /\*\*Link:\*\* https:\/\/instance\.test/);
-  assert.match(output, /_1 loaded entry left out by the export settings\._/);
+  assert.match(output, /- Link: https:\/\/instance\.test/);
+  assert.match(output, /Fields included: 2 of 3 \(1 left out by choice\)\n- Activity included: 2 of 3 \(1 left out by choice\)/);
 });
 
 test("fields that appear later follow the last select or deselect all", () => {
@@ -103,15 +125,15 @@ test("privacy mode drops field changes wherever they appear, and admits it", () 
   assert.ok(!/SECRET|INC1|instance\.test/.test(output));
   assert.match(output, /left out on purpose/);
   assert.match(output, /> Hi/);
-  assert.match(output, /_3 loaded entries left out/);
+  assert.match(output, /Activity included: 1 of 4 \(3 left out by choice\)/);
 });
 
 test("says that history is missing when there was no stream to read", () => {
   const activity = { present: false, loading: false, unread: 0, entries: [], warnings: ["No comments were captured."] };
   const output = renderMarkdown({ ...record, activity }, defaultPreferences());
-  assert.match(output, /## Activity.*\n\n_Note: No comments were captured\._\n$/);
-  assert.ok(!output.includes("_No entries._"));
+  assert.match(output, /Activity included: None could be read[\s\S]*_Could not be read\. See the export warnings\._[\s\S]*## Export warnings\n\n- No comments were captured\.\n$/);
+  assert.ok(!output.includes("_No entries to show._"));
   const { privacy: _, ...prefs } = defaultPreferences();
   const unwanted = { ...prefs, privacy: false, activity: { comment: false, work_note: false, field_change: false, email: false, other: false } };
-  assert.ok(!renderMarkdown({ ...record, activity }, unwanted).includes("Activity"));
+  assert.ok(!renderMarkdown({ ...record, activity }, unwanted).includes("## Activity"));
 });

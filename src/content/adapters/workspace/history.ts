@@ -21,8 +21,9 @@ export function buildHistory(found: ActivityEntry[], listing: ActivityListing, l
   if (shortened) warnings.push(`${plural(shortened, "entry is", "entries are")} shortened on the page. Expand all posts there to be sure of the full text.`);
   warnings.push(...entryLimitWarning(total));
   if (!unread && !unseen) warnings.push(...creationGapWarning(entries[0]?.timestamp ?? "", createdOn, chronology.format));
+  const incomplete = warnings.length > 0;
   if (!chronology.certain) warnings.push(UNCERTAIN_ORDER);
-  return { present: true, loading, unread, entries, warnings, listing };
+  return { present: true, loading, unread, entries, warnings, incomplete, listing };
 }
 
 /** "2h ago" changes from one look to the next, so only a real date can tell entries apart. */

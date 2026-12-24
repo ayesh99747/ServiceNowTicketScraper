@@ -1,6 +1,8 @@
 import { OVERVIEW_PATH, VIRTUAL_PATH, WORKSPACE_PATH } from "../fixtures/workspace.ts";
 import { expect, test } from "./extension.ts";
 
+/** The table as the export names it, such as "Change Request" or "Requested Item (sc_req_item)". */
+const tableLine = (table: string) => new RegExp(`- Table: .*${table.replace("u_", "").replaceAll("_", ".")}`, "i");
 const box = (field: string) => `[data-field="${field}"] input`;
 
 test("copies exactly what the preview shows", async ({ extension }) => {
@@ -14,7 +16,7 @@ test("copies exactly what the preview shows", async ({ extension }) => {
   const copied = await popup.evaluate<string>("window.copied");
   expect(copied).toBe(await popup.evaluate("document.querySelector('#preview').textContent"));
   expect(copied).toContain("# Incident INC0010001");
-  expect(copied).toContain("Work notes (internal)");
+  expect(copied).toContain("Internal work note");
   expect(copied).not.toMatch(/do not export|hunter2|unsent draft/);
 });
 
@@ -62,14 +64,14 @@ test("follows changes to the page while open", async ({ extension }) => {
     older.querySelector(".date-calendar")!.textContent = "2026-03-01 09:00:00";
     cards.append(older);
   });
-  await expect.poll(() => popup.text("#preview")).toContain("### 1. 2026-03-01 09:00:00");
+  await expect.poll(() => popup.text("#preview")).toContain("### 2026-03-01 09:00:00");
 });
 
 for (const table of ["problem", "change_request", "sc_req_item", "u_facility_ticket"]) {
   test(`reads ${table}`, async ({ extension }) => {
     await extension.page.goto(`${extension.url}/${table}.do`);
     const popup = await extension.openPopup();
-    await expect.poll(() => popup.text("#preview")).toContain(`**Table:** ${table}`);
+    await expect.poll(() => popup.text("#preview")).toMatch(tableLine(table));
   });
 }
 
@@ -94,7 +96,7 @@ test("loads the rest of a workspace record on request", async ({ extension }, in
   await expect.poll(() => popup.evaluate("document.querySelector('#notice').hidden"), { timeout: 12_000 }).toBe(true);
   const preview = await popup.text("#preview");
   expect(preview).toContain("- **Opened by:** System Administrator");
-  expect(preview).toContain("### 20. 2026-02-28 10:00:00 | Abel Tuter | Additional comments (customer-facing)");
+  expect(preview).toContain("### 2026-02-28 10:00:00 | Customer-facing comment | Abel Tuter");
   expect(preview).not.toMatch(/WRONG|not loaded|do not export|hunter2/);
   await info.attach("workspace-loaded", { body: await popup.screenshot(), contentType: "image/png" });
 });
@@ -212,7 +214,7 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   const open = async (table: string) => {
     await page.goto(`${extension.url}/${table}.do`);
     const popup = await extension.openPopup();
-    await expect.poll(() => popup.text("#preview")).toContain(`**Table:** ${table}`);
+    await expect.poll(() => popup.text("#preview")).toMatch(tableLine(table));
     return popup;
   };
   type Popup = Awaited<ReturnType<typeof open>>;
@@ -232,8 +234,8 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   await popup.click("#preset-create");
   await name(popup, "Customer response");
   await expect.poll(() => shown(popup)).toBe("Customer response");
-  expect(await popup.text("#preview")).toContain("customer-facing");
-  expect(await popup.text("#preview")).not.toContain("(internal)");
+  expect(await popup.text("#preview")).toContain("Customer-facing");
+  expect(await popup.text("#preview")).not.toContain("Internal work note");
 
   await popup.click(box("state"));
   await popup.click(kind("comment"));
@@ -252,12 +254,12 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   await info.attach("preset", { body: await popup.screenshot(), contentType: "image/png" });
   await name(popup, "Troubleshooting");
   await expect.poll(() => shown(popup)).toBe("Troubleshooting");
-  expect(await popup.text("#preview")).not.toContain("customer-facing");
+  expect(await popup.text("#preview")).not.toContain("Customer-facing");
 
   await choose(popup, "Customer response");
   expect(await popup.text("#field-count")).toBe("1 of 10 fields");
   expect(await popup.evaluate(`document.querySelector('${box("state")}').checked`)).toBe(false);
-  expect(await popup.text("#preview")).toContain("customer-facing");
+  expect(await popup.text("#preview")).toContain("Customer-facing");
   await info.attach("preset-active", { body: await popup.screenshot(), contentType: "image/png" });
 
   // Presets belong to one table, so another can have a different one of the same name.
@@ -271,7 +273,7 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   popup = await open("incident");
   expect(await shown(popup)).toBe("Customer response");
   expect(await popup.text("#field-count")).toBe("1 of 10 fields");
-  expect(await popup.text("#preview")).not.toContain("**Link:**");
+  expect(await popup.text("#preview")).not.toContain("- Link:");
   await popup.click("#include-link");
   await popup.click("#preset-update");
   await expect.poll(() => shown(popup)).toBe("Customer response");
@@ -331,7 +333,7 @@ test("suggests redactions, lets the user review them, and copies the result", as
   const open = async (table = "incident") => {
     await page.goto(`${extension.url}/${table}.do`);
     const popup = await extension.openPopup();
-    await expect.poll(() => popup.text("#preview")).toContain(`**Table:** ${table}`);
+    await expect.poll(() => popup.text("#preview")).toMatch(tableLine(table));
     return popup;
   };
   type Popup = Awaited<ReturnType<typeof open>>;
@@ -488,4 +490,74 @@ test("lists the fields a workspace has not loaded", async ({ extension }) => {
   await popup.click("#load-rest");
   await expect.poll(values, { timeout: 12_000 }).toEqual([]);
   expect(await popup.text("#no-fields")).toBe("Every field on this form has been loaded.");
+});
+
+test("exports in three formats, with a prompt the user can change", async ({ extension }, info) => {
+  const { page } = extension;
+  const open = async () => {
+    await page.goto(`${extension.url}/incident.do`);
+    const popup = await extension.openPopup();
+    await expect.poll(() => popup.text("#title")).toBe("INC0010001");
+    return popup;
+  };
+  let popup = await open();
+  const pick = (id: string, text: string) =>
+    popup.evaluate(`{ const s = document.querySelector("#${id}"); s.value = [...s.options].find((o) => o.text === "${text}").value; s.dispatchEvent(new Event("change")); }`);
+  const type = (id: string, text: string) => popup.evaluate(`document.querySelector("#${id}").value = ${JSON.stringify(text)}`);
+  const preview = () => popup.evaluate<string>("document.querySelector('#preview').textContent");
+  const prompts = () => popup.evaluate<string[]>("[...document.querySelector('#prompt').options].map((o) => o.text)");
+
+  expect(await preview()).toMatch(/^# Incident INC0010001\n\n## Export information\n\n- Table: Incident\n- Exported: \d{4}-\d\d-\d\d \d\d:\d\d UTC\n/);
+  await info.attach("markdown", { body: await popup.screenshot(), contentType: "image/png" });
+
+  await pick("prompt", "Handover");
+  expect(await preview()).toMatch(/^# Task\n\nWrite a handover note[\s\S]*\n\n# Incident INC0010001\n/);
+  await pick("format", "Plain text");
+  expect(await preview()).toMatch(/^TASK\nWrite a handover note[\s\S]*\nIncident INC0010001\n=+\n/);
+  expect(await popup.text("#copy")).toBe("Copy text");
+  await pick("format", "JSON");
+  await popup.click("#redact");
+  const json = JSON.parse(await preview());
+  expect(json.task).toMatch(/^Write a handover note/);
+  expect(json.record.fields.find((f: { name: string }) => f.name === "caller_id.email").value).toBe("[EMAIL_1]");
+  expect(json.export.redaction).toEqual({ enabled: true, valuesReplaced: 1 });
+  expect(json.activity.map((e: { audience: string | null }) => e.audience)).toEqual([null, "customer-facing", "internal"]);
+  await popup.evaluate("navigator.clipboard.writeText = async (text) => { window.copied = text; }");
+  await popup.click("#copy");
+  await expect.poll(() => popup.text("#status")).toBe("Copied to clipboard");
+  expect(await popup.evaluate("window.copied")).toBe(await preview());
+  await popup.click("#redact");
+  await pick("format", "Markdown");
+
+  // Changing a built-in prompt, then getting the original back.
+  await popup.click("#prompt-edit");
+  await info.attach("prompt-form", { body: await popup.screenshot(), contentType: "image/png" });
+  await type("prompt-text", "Hand it over.");
+  await popup.click("#prompt-form button:not([type])");
+  expect(await preview()).toMatch(/^# Task\n\nHand it over\.\n/);
+  await popup.click("#prompt-edit");
+  await popup.click("#prompt-remove");
+  expect(await popup.text("#prompt-remove")).toBe("Confirm: reset to original");
+  await popup.click("#prompt-remove");
+  expect(await preview()).toContain("Write a handover note");
+
+  // A new one, which is remembered along with the format.
+  await pick("prompt", "No prompt");
+  expect(await preview()).toMatch(/^# Incident/);
+  await popup.click("#prompt-edit");
+  await type("prompt-name", "summary");
+  await type("prompt-text", "Draft a reply.");
+  await popup.click("#prompt-form button:not([type])");
+  expect(await popup.text("#prompt-problem")).toBe("A prompt with this name already exists.");
+  await type("prompt-name", "Reply");
+  await popup.click("#prompt-form button:not([type])");
+  await pick("format", "Plain text");
+  popup = await open();
+  await expect.poll(preview).toMatch(/^TASK\nDraft a reply\.\n/);
+  expect(await prompts()).toEqual(["No prompt", "Summary", "Troubleshooting", "Handover", "Reply"]);
+  await popup.click("#prompt-edit");
+  await popup.click("#prompt-remove");
+  await popup.click("#prompt-remove");
+  expect(await prompts()).toEqual(["No prompt", "Summary", "Troubleshooting", "Handover"]);
+  expect(await preview()).toMatch(/^Incident INC0010001/);
 });

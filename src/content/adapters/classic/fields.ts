@@ -95,6 +95,7 @@ export function extractFields({ doc, form, table, tableLabel }: ClassicRecord): 
       label: text,
       section: isVariable ? "Variables" : sectionCaption(section) || tableLabel,
       value,
+      ...((/html|wiki/i.test(label.type) || container.querySelector("textarea")) && { multiline: true }),
     });
     if (hasUnsavedEdit(doc, key)) unsaved.push(text);
   }

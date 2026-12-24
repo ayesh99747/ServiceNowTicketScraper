@@ -75,11 +75,12 @@ export function readText(root: Element, skip: (el: Element) => boolean = () => f
 
   const visit = (node: Node, preformatted: boolean) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      const text = (node.textContent ?? "").replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ");
-      if (preformatted) out += text;
+      const text = (node.textContent ?? "").replace(/\r\n?/g, "\n");
+      if (preformatted) out += text.replace(/\u00a0/g, " ");
       else {
-        const collapsed = text.replace(/\s+/g, " ");
-        out += /(^|\s)$/.test(out) ? collapsed.trimStart() : collapsed;
+        // Non-breaking spaces do not collapse. They are what indents code pasted into a comment.
+        const collapsed = text.replace(/[ \t\n\f]+/g, " ");
+        out += (/(^|\s)$/.test(out) ? collapsed.replace(/^ /, "") : collapsed).replace(/\u00a0/g, " ");
       }
       return;
     }

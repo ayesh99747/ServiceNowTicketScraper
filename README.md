@@ -1,6 +1,6 @@
 # Record to Markdown for ServiceNow
 
-A Chrome extension that copies the ServiceNow record you are viewing to your clipboard as structured Markdown, ready to paste into an LLM your organisation has approved.
+A Chrome extension that copies the ServiceNow record you are viewing to your clipboard as structured Markdown, plain text or JSON, ready to paste into an LLM your organisation has approved.
 
 It works on any table, including custom ones, in the classic form and in configurable workspaces such as Service Operations Workspace. Fields are discovered from the page, so there is nothing to configure per table or instance.
 
@@ -23,7 +23,7 @@ After rebuilding, click the reload arrow on the extension's card.
 
 1. Open a record, then click the extension.
 2. Choose the fields and activity types to include. Each table remembers its own choices.
-3. Check any warnings and the preview, then click **Copy Markdown**.
+3. Check any warnings and the preview, then click **Copy**.
 
 The popup updates while it is open if the page is still loading. Clicking on the page closes it, so load older activity first and then reopen it.
 
@@ -54,6 +54,18 @@ If you change something while using a preset, it is marked "Edited". **Save chan
 A preset includes only the fields it was saved with, so a field it has never seen is left out. If a record's form lacks one of its fields, that field is skipped. The exception is a preset saved with every field selected, which always includes every field.
 
 With **No preset**, everything is selected and the options are back to their defaults, including Privacy mode, which is off. Picking it, or deleting the preset in use, resets your choices to that. Anything you untick afterwards is remembered for the table as usual.
+
+### Formats and prompts
+
+Pick a **Format** above the preview:
+
+- **Markdown** suits most LLMs. Characters that Markdown would act on are escaped, and text that looks like a log, stack trace or code is put in a fenced code block. This goes by the look of the text, so it can miss some or fence an ordinary list of timestamps.
+- **Plain text** leaves the record's text unescaped, and indents it to set it apart from headings.
+- **JSON** is for scripts and tools. Values are exact, and a field that was not loaded is `null` rather than empty.
+
+A **Prompt** puts instructions for the LLM before the record. **Summary**, **Troubleshooting** and **Handover** are included. **Edit** changes one, or saves it as a new one. **New**, shown when no prompt is selected, starts from scratch. A built-in prompt you have changed can be reset to the original. Prompts are not redacted, so do not put sensitive details in them.
+
+The format and prompt stay as you left them, for every table. Presets do not change them.
 
 ### Redacting sensitive data
 
@@ -87,11 +99,15 @@ Workspaces load fields and activity only as you scroll to them. Anything missing
 
 ### What gets exported
 
+Every export starts with when it was made, how many fields and activity entries it includes, whether anything seems to be missing, and whether redaction was on. **Completeness** is "Partial" if there are signs that something could not be read. "No gaps detected" is not a guarantee. What you left out yourself is counted separately.
+
+The record is marked as **untrusted content**, and the LLM is told not to follow instructions in it. In Markdown and plain text it sits between two marker lines with a random code, so text in a ticket cannot fake where it ends. This lowers the risk from a ticket that contains instructions aimed at an LLM, but no wording can rule it out. Check what the LLM suggests before acting on it.
+
 - **Fields** on every form tab, open or not. Fields hidden by a UI policy or client script, password fields and unsent comment drafts are left out. So are fields in a collapsed section when the form is not using tabs.
 - **Empty fields** are left out unless you choose **Include empty fields**.
-- **Activity** is listed oldest first. Every comment is marked `customer-facing` and every work note `internal`. An entry of any other type keeps ServiceNow's own label and is never assumed to be customer-facing.
+- **Activity** is listed oldest first. Every comment is headed "Customer-facing comment", whoever wrote it, and every work note "Internal work note". An entry of any other type keeps ServiceNow's own label and is never assumed to be customer-facing.
 - **Identifier:** the heading shows the record's number, unless you deselect that field or every field.
-- **Warnings** about the record or its activity are also written into the Markdown, so the LLM knows about the gaps.
+- **Warnings** about the record or its activity are listed at the end of the export, so the LLM knows about the gaps.
 
 ### Privacy mode
 
@@ -126,7 +142,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | --- | --- |
 | `activeTab` | Read the current tab, only after you click the extension |
 | `scripting` | Run the reader in that tab and its frames |
-| `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, pinned fields, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
+| `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, pinned fields, the export format, prompts you write, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
 
 It asks for no access to specific sites, so it works on any instance address. As a result it cannot read a record embedded in a page from a different domain. Open the record directly instead.
 

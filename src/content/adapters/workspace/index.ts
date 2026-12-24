@@ -45,6 +45,7 @@ export const workspaceAdapter: ExtractionAdapter = {
       withheld,
       activity: extractActivity(record, valueOf("sys_created_on")),
       ...(record.formTab && { partial: true }),
+      ...((record.formTab || !record.isFamiliar || collapsed.length) && { incomplete: true }),
       warnings,
     };
   },

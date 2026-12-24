@@ -93,7 +93,7 @@ export function statedTotal(stream: Element): number {
 export function extractActivity(record: WorkspaceRecord, createdOn: string): ActivityHistory {
   const stream = findStream(record);
   if (!stream) {
-    return { present: false, loading: false, unread: 0, entries: [], warnings: ["No activity stream is showing next to this form, so no comments or work notes were captured."] };
+    return { present: false, loading: false, unread: 0, entries: [], incomplete: true, warnings: ["No activity stream is showing next to this form, so no comments or work notes were captured."] };
   }
   const labels = journalLabels(record);
   const tiles = tilesIn(stream);

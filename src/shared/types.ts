@@ -10,6 +10,8 @@ export interface ExtractedField {
   value: string;
   /** The page lists this field but has not loaded it, so its value is unknown rather than empty. */
   unread?: boolean;
+  /** Edited in a text area or rich text editor, so it holds free text even if it is short now. */
+  multiline?: boolean;
 }
 
 export type ActivityKind = "comment" | "work_note" | "field_change" | "email" | "other";
@@ -56,6 +58,8 @@ export interface ActivityHistory {
   entries: ActivityEntry[];
   /** Reasons to believe the history is incomplete or its order uncertain. */
   warnings: string[];
+  /** Some of those are about missing or shortened entries, not only their order. */
+  incomplete?: boolean;
   listing?: ActivityListing;
 }
 
@@ -73,6 +77,8 @@ export interface RecordSnapshot {
   activity: ActivityHistory;
   /** The open tab may show only a summary, and the full form is on another. */
   partial?: boolean;
+  /** Some of the form's fields may be missing, for a reason given in the warnings. */
+  incomplete?: boolean;
   /** Warnings about the record itself, such as unsaved edits. */
   warnings: string[];
 }
