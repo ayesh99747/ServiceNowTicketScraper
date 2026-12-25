@@ -14,6 +14,7 @@ async function copyStatic() {
     // The same page, pinned to the side. It tells which one it is by its address.
     cp("src/popup/popup.html", "dist/panel.html"),
     cp("src/popup/popup.css", "dist/popup.css"),
+    cp("src/popup/logos", "dist/logos", { recursive: true }),
     cp("src/icons", "dist/icons", { recursive: true, filter: (p) => !p.endsWith(".svg") }),
   ]);
 }
@@ -23,7 +24,7 @@ await mkdir("dist", { recursive: true });
 await copyStatic();
 
 const ctx = await context({
-  entryPoints: { content: "src/content/index.ts", popup: "src/popup/popup.ts" },
+  entryPoints: { content: "src/content/index.ts", popup: "src/popup/popup.ts", background: "src/background/index.ts" },
   outdir: "dist",
   bundle: true,
   format: "iife",

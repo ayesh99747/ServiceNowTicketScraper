@@ -47,6 +47,12 @@ Each adapter's `values.ts` holds an ordered list of readers. Each returns the di
 2. Add it to `tests/fixtures/pages.ts` with the value you expect in `tests/e2e/extraction.spec.ts`, or to their `workspace` counterparts.
 3. Write a reader and add it to `READERS`, above any more general reader that would claim the field first.
 
+## Add or fix a chat
+
+`src/shared/chats.ts` lists the chats: where each opens, which addresses it may redirect to, and selectors for its chat box. Add the same addresses to `host_permissions` in the manifest, and a logo named after the `id` to `src/popup/logos`. If a site changes and pasting stops working, look at its selectors first. Without a match, the largest text box is used.
+
+The popup closes when a tab opens, so `src/background/index.ts` does the pasting. `paste.ts` must never press a key, click or submit. It sends a paste event rather than typing, because an editor can take a typed line break for Enter.
+
 ## Identifying fields
 
 Privacy mode leaves out the field that matches `displayValue`, and those named like `number`. If your interface knows of others for a table, list their names in `identifiers`.

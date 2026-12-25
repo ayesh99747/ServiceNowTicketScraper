@@ -1,3 +1,4 @@
+import { isChat } from "../shared/chats.ts";
 import { PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
 
 const RETRY_MS = 1500;
@@ -66,6 +67,11 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
 
     let frames: chrome.scripting.InjectionResult[];
     try {
+      // A pinned panel follows the user to a chat, where there is nothing for it to read.
+      // A tab that has just opened only has the address it is heading for.
+      const { url = "", pendingUrl = "" } = await chrome.tabs.get(tabId);
+      if (isChat(url) || isChat(pendingUrl)) throw new Error("This is a chat");
+      if (current !== round) return;
       frames = await chrome.scripting.executeScript({
         target: { tabId, allFrames: true },
         files: ["content.js"],

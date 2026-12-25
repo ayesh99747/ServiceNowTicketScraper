@@ -31,6 +31,18 @@ The footer estimates how many tokens the export will use. Models count different
 
 The popup updates while it is open if the page is still loading. Chrome closes it when you click on the page. To keep it open, pin it.
 
+### Opening in an LLM
+
+**ChatGPT**, **Claude**, **Gemini** and **Microsoft Copilot** each open a new tab and paste exactly what the preview shows, with the prompt you picked and in the format you picked. Nothing is sent: read it through, then send it yourself.
+
+- **Access** to the four sites comes with the extension, so the buttons work without asking. You can limit it under **Site access** on the extension's page in `chrome://extensions`. Chrome then asks when you click a button, and if you refuse, the record is copied to your clipboard instead.
+- **If you need to sign in**, do so in that tab. The record is pasted once the chat box appears, for up to three minutes.
+- **The clipboard** gets a copy too, in case a site changes and pasting fails.
+- **Long records** may show up as an attached text file, since some chats turn long pastes into one.
+- **Microsoft Copilot** opens `m365.cloud.microsoft`, which serves work and personal accounts.
+
+Once pasted, the text is on that company's page, which may save drafts before you send. Use only those your organisation has approved, and check the preview first.
+
 ### Pinning to the side
 
 Click **Pin to side** to move the popup into Chrome's side panel, where it stays open while you use the page. Drag the panel's edge to resize it. **Unpin**, or the panel's own close button, closes it, and the extension's icon then opens the popup again.
@@ -188,7 +200,7 @@ These are signs, not proof. ServiceNow does not always reveal that entries are m
 
 ## Privacy and permissions
 
-Everything happens in your browser. The extension makes no network requests of its own and never edits or submits anything. It touches the page in two ways, and only when you ask: **Load the rest** scrolls through the record, and **Open Details** switches to that tab. It reads only what ServiceNow has already sent to your browser.
+Everything happens in your browser. The extension makes no network requests of its own and never edits or submits a record. A record only leaves if you copy it or open it in an LLM. It touches the page in two ways, and only when you ask: **Load the rest** scrolls through the record, and **Open Details** switches to that tab. It reads only what ServiceNow has already sent to your browser.
 
 | Permission | Why |
 | --- | --- |
@@ -197,7 +209,9 @@ Everything happens in your browser. The extension makes no network requests of i
 | `sidePanel` | Stay open beside the page when you pin it |
 | `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, pinned fields, the export format, prompts you write, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
 
-It asks for no access to specific sites, so it works on any instance address. As a result it cannot read a record embedded in a page from a different domain. Open the record directly instead.
+It asks for no access to your ServiceNow address, so it works on any instance. The only sites it has standing access to are the four LLMs, where it does nothing but paste when you click a button. On its way there the record is held in memory, and is never saved to disk.
+
+Without wider access it cannot read a record embedded in a page from a different domain. Open the record directly instead.
 
 Copied text can contain personal data and internal work notes, even with redaction on. Check the preview before pasting it anywhere.
 
@@ -211,6 +225,8 @@ Copied text can contain personal data and internal work notes, even with redacti
 | `npm test` | Type check and all tests |
 
 The version is set in `package.json` only, and the build puts it in the manifest. GitHub Actions runs `npm test` on pull requests and on `main`. For a tag such as `v1.7.0`, which must match that version, it also keeps the built extension as a zipped artifact.
+
+The logos in `src/popup/logos` are from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT) and are trademarks of their owners.
 
 The browser tests use mock pages in `tests/fixtures`, not a live instance.
 

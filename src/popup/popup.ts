@@ -19,6 +19,7 @@ import { applyPreset, capture, differs, loadPresets, type Preset, refresh, saveP
 import { defaultRedaction, loadRedaction, noPolicy, type RedactionPolicy, withPolicy, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields } from "../shared/redact.ts";
 import { allPrompts, loadOutput, type OutputSettings, type Prompt, saveOutput, savePrompts } from "../shared/prompts.ts";
 import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
+import { setUpChats } from "./chat-bar.ts";
 import { $, choice, element } from "./dom.ts";
 import { renderFieldList, setUpFieldList, showSelection } from "./field-list.ts";
 import { setUpOutput, showOutputSettings } from "./output-bar.ts";
@@ -440,6 +441,14 @@ document.addEventListener("keydown", async (event) => {
 });
 $("load-rest").addEventListener("click", () => requestRest());
 for (const id of ["open-details", "open-details-notice"]) $(id).addEventListener("click", () => openForm?.());
+setUpChats(
+  () => {
+    if (!record || !prefs) return null;
+    renderOutput(); // For the time of the export.
+    return exported;
+  },
+  (message) => ($("status").textContent = message),
+);
 $("copy").addEventListener("click", () => void copy());
 
 let watched: { tabId: number; page: PageWatch } | null = null;

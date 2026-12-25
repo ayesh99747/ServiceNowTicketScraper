@@ -1,7 +1,10 @@
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { test as base, chromium, type BrowserContext, type CDPSession } from "@playwright/test";
+import { CHATS } from "../../src/shared/chats.ts";
 import { pages } from "../fixtures/pages.ts";
 
 /**
@@ -46,12 +49,18 @@ export class Popup {
   }
 }
 
+/** What a stand-in for another site answers, by path. An address starting with http is a redirect. */
+type Site = (path: string) => string;
+
 export class Extension {
+  /** By host, without `.localhost`. */
+  readonly sites: Record<string, Site>;
   readonly context: BrowserContext;
   readonly url: string;
   #browser: CDPSession;
-  constructor(context: BrowserContext, browser: CDPSession, url: string) {
+  constructor(context: BrowserContext, browser: CDPSession, url: string, sites: Record<string, Site>) {
     this.context = context;
+    this.sites = sites;
     this.#browser = browser;
     this.url = url;
   }
@@ -107,24 +116,49 @@ export class Extension {
   }
 }
 
-export const test = base.extend<{ extension: Extension }>({
-  extension: async ({}, use) => {
+/**
+ * A copy of the extension that opens stand-ins on this computer in place of the real chats. Without
+ * `access` it is as if the user had limited which sites the extension may use.
+ */
+async function withLocalChats(dist: string, port: number, access: boolean): Promise<string> {
+  const copy = await mkdtemp(path.join(tmpdir(), "record-to-markdown-"));
+  await cp(dist, copy, { recursive: true });
+  const localize = (code: string) =>
+    CHATS.flatMap(({ origins }) => origins)
+      .map((origin) => new URL(origin.replace("*", "")).host)
+      .reduce((text, host) => text.replaceAll(`https://${host}/*`, `http://${host}.localhost/*`).replaceAll(`https://${host}/`, `http://${host}.localhost:${port}/`), code);
+  for (const file of ["manifest.json", "popup.js", "background.js"]) await writeFile(path.join(copy, file), localize(await readFile(path.join(copy, file), "utf8")));
+  if (!access) {
+    const { host_permissions, ...manifest } = JSON.parse(await readFile(path.join(copy, "manifest.json"), "utf8"));
+    await writeFile(path.join(copy, "manifest.json"), JSON.stringify({ ...manifest, optional_host_permissions: host_permissions }));
+  }
+  return copy;
+}
+
+export const test = base.extend<{ chats: "real" | "local" | "refused"; extension: Extension }>({
+  // The real ones cannot be reached from a test, so this suits those that open none.
+  chats: ["real", { option: true }],
+  extension: async ({ chats }, use) => {
+    const sites: Record<string, Site> = {};
     const server = createServer((request, response) => {
-      const html = pages[new URL(request.url!, "http://localhost").pathname];
+      const { pathname } = new URL(request.url!, "http://localhost");
+      const html = sites[request.headers.host!.replace(/\.localhost:\d+$/, "")]?.(pathname) ?? pages[pathname];
+      if (html?.startsWith("http")) return void response.writeHead(302, { location: html }).end();
       response.writeHead(html ? 200 : 404, { "content-type": "text/html; charset=utf-8" }).end(html);
     }).listen(0);
     await new Promise((ready) => server.once("listening", ready));
-    const dist = path.resolve("dist");
+    const dist = chats === "real" ? path.resolve("dist") : await withLocalChats(path.resolve("dist"), (server.address() as AddressInfo).port, chats === "local");
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
       headless: true,
       viewport: { width: 1200, height: 800 },
-      args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, "--enable-unsafe-extension-debugging"],
+      args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, "--enable-unsafe-extension-debugging", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost"],
     });
     const browser = await context.browser()!.newBrowserCDPSession();
-    await use(new Extension(context, browser, `http://localhost:${(server.address() as AddressInfo).port}`));
+    await use(new Extension(context, browser, `http://localhost:${(server.address() as AddressInfo).port}`, sites));
     await context.close();
     server.close();
+    if (chats !== "real") await rm(dist, { recursive: true });
   },
 });
 export { expect } from "@playwright/test";

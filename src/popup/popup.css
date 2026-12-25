@@ -27,8 +27,15 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; }
 .record { display: flex; flex-direction: column; height: 580px; }
 header, footer { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
 header { align-items: baseline; }
-/* Chrome shortens the popup in a small window. Sticking keeps the Copy button in reach. */
-footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); background: var(--bg); }
+/* Chrome shortens the popup in a small window. Sticking keeps these buttons in reach. */
+.bottom { position: sticky; bottom: 0; flex: none; background: var(--bg); }
+#chats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line); }
+#chats button { display: flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
+#chats button:hover { border-color: var(--accent); background: var(--panel); }
+#chats img { width: 16px; height: 16px; }
+/* This logo is black, and the page's colours do not reach into an image. */
+@media (prefers-color-scheme: dark) { #chats [data-chat="chatgpt"] img { filter: invert(1); } }
+footer { border-top: 1px solid var(--line); }
 #status { margin-left: auto; color: var(--accent); font-weight: 550; }
 
 .notice { display: flex; align-items: center; gap: 14px; padding: 7px 14px; background: var(--warn-bg); color: var(--warn-text); }
