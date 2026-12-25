@@ -44,6 +44,10 @@ Everything that shows an export or lets it out takes an `ExportSnapshot`: the pr
 - Adding to a collection uses the snapshot's selection and rules but not its text, because a value must get the placeholder it has in the rest of the collection.
 - The background script compares `rules` with the organisation's rules of the moment before it opens a chat and again before it pastes.
 
+### Colours
+
+All colours are at the top of `popup.css`, each with its light and dark value, and are used by name everywhere else. `tests/unit/theme.test.ts` checks that there are no others and that text stands out enough in both, so add new pairs of text and background there. Use `--control` for the edge of anything to type in or click, and `--line` only between parts. `tests/e2e/theme.spec.ts` checks that everything to click has a name and is at least 24 pixels wide and high. `theme.ts` keeps the user's choice in `localStorage`, the one exception to the rule below, because it is needed before anything is drawn.
+
 ### When something fails
 
 Read and write storage only through `src/shared/storage.ts`, whose errors carry a message for the user. Then show it in one of three ways:

@@ -13,6 +13,7 @@ import { setUpPresetActions } from "./controllers/preset-controller.ts";
 import { catchTheRest, messageOf } from "./problems.ts";
 import { type Current, readSettings, session } from "./session/record-session.ts";
 import { hideValues, showRedactionSettings } from "./components/redaction-panel.ts";
+import { setUpTheme } from "./components/theme.ts";
 import { isCollecting, showPart } from "./view.ts";
 
 /** Follows the tab, and shows its record or why there is none. The controllers do the rest. */
@@ -129,6 +130,7 @@ function watch(tabId: number): void {
   watched = { tabId, page: watchPage(tabId, (state) => void onPageChange(state)) };
 }
 
+setUpTheme(); // First, before anything is drawn.
 catchTheRest();
 let lastReady: Promise<void> = Promise.resolve();
 followLast(renderOutput);

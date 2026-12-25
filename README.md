@@ -4,20 +4,28 @@ A Chrome extension that copies the ServiceNow record you are viewing to your cli
 
 It works on any table, including custom ones, in the classic form and in configurable workspaces such as Service Operations Workspace. Fields are discovered from the page, so there is nothing to configure per table or instance.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/popup-dark.png">
+  <img src="docs/images/popup-light.png" width="780" alt="The popup on an incident. Fields to tick are on the left, the Markdown preview is on the right. Below are a summary with two warnings, buttons for four LLMs and the Copy Markdown button.">
+</picture>
+
+- **[Copy or open in an LLM](#opening-in-an-llm):** ChatGPT, Claude, Gemini or Microsoft Copilot, with a [prompt](#formats-and-prompts) if you like. It pastes, and you send.
+- **[Redact sensitive data](#redacting-sensitive-data):** email addresses, phone numbers, credentials and more become placeholders.
+- **[Export only what changed](#exporting-only-what-changed)** since the last time.
+- **[Collect related records](#collecting-related-records)** to compare them or export them together.
+- **[Write a timeline](#timeline)** for an incident review.
+- **[Filter activity](#filtering-activity)** by date, author, keywords and more.
+- **[Stay private](#privacy-and-permissions):** a record only leaves your browser if you copy it or open it in an LLM, and is never edited.
+
+The records in the pictures are made up.
+
 ## Install
 
-You need Node 22.18 or later and Chrome 123 or later.
+1. Download [record-to-markdown.zip](https://github.com/ayesh99747/ServiceNowTicketScraper/releases/latest/download/record-to-markdown.zip) and unzip it to a folder you will keep.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the `record-to-markdown` folder.
 
-```bash
-npm install
-npm run build
-```
-
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and choose the `dist` folder.
-3. Pin the extension from the puzzle-piece menu.
-
-After rebuilding, click the reload arrow on the extension's card.
+You need Chrome 123 or later. The [setup guide](SETUP.md) goes through it step by step, and covers updating and what to do if something goes wrong. To build it yourself, see [Development](#development).
 
 ## Use
 
@@ -44,15 +52,27 @@ The popup updates while it is open if the page is still loading. Chrome closes i
 - **Long records** may show up as an attached text file, since some chats turn long pastes into one.
 - **Microsoft Copilot** opens `m365.cloud.microsoft`, which serves work and personal accounts.
 
+With **Ask before opening** ticked, this comes first:
+
+<img src="docs/images/review.png" width="780" alt="A window titled Open in Claude? It counts 14 fields, 3 customer-facing comments, 2 internal work notes and 2 field changes, says that 3 sensitive values were replaced, and warns that internal work notes are included. The buttons are Review export and Open Claude.">
+
 Once pasted, the text is on that company's page, which may save drafts before you send. Use only those your organisation has approved, and check the preview first.
 
 ### Pinning to the side
 
 Click **Pin to side** to move the popup into Chrome's side panel, where it stays open while you use the page. Drag the panel's edge to resize it. **Unpin**, or the panel's own close button, closes it, and the extension's icon then opens the popup again.
 
+<img src="docs/images/panel.png" width="360" alt="The side panel, with the same controls as the popup in one narrow column.">
+
 The panel follows the tab you are looking at. The extension can only read a tab after you click its icon there, so do that once in each tab. Chrome remembers it until you close the tab or go to another site. Moving to another record in the same tab updates the panel.
 
 Pinning starts a fresh read of the page, and so does switching tabs, so use **Load the rest** after that rather than before.
+
+### Light and dark
+
+The popup and panel use ServiceNow's colours, in light or dark like your computer. The list at the end of the title bar changes that to always **Light** or always **Dark**. The choice is kept, and applies to both.
+
+Text, fields and the keyboard focus have at least the contrast that the accessibility guidelines (WCAG 2.2, level AA) ask for in either, and buttons the size.
 
 ### Finding fields
 
@@ -79,6 +99,8 @@ Once you have copied a record or pasted it into a chat, **Include** appears abov
 | **New activity only** | Entries that were not in an earlier export |
 | **Updated fields only** | Fields that are new or changed. One that was cleared is listed as empty |
 
+<img src="docs/images/changes.png" width="780" alt="The popup after one new comment. Include is set to Changes since last export, which saves about 350 tokens, and the preview holds only the new comment.">
+
 - **What is new** is counted under **Include**, with when and where you last exported, and how much shorter the changes are. **Review changes** opens them in the preview, and **Copy changes** copies them straight away. **Forget** starts over, as if nothing had been exported.
 - **A chat button always opens a new conversation**, which does not have the earlier export. With only changes to paste, it says so and asks first. To go on in the conversation that has the rest, copy the changes and paste them there.
 - **The export says so**, with the time of the one before it, so the LLM does not take a part for the whole. Paste it into the same conversation.
@@ -99,6 +121,10 @@ For a major incident, a root cause or a change that touches several records, put
 | --- | --- |
 | **Export together** | Writes the records as one text, to copy or open in an LLM. Your format and prompt apply |
 | **Compare** | Shows the fields side by side: the same in every record, shared by some, and different. This stays in the popup |
+
+<img src="docs/images/collection.png" width="780" alt="A collection of two incidents and a problem. The first is marked as the primary record, a note says how they are related, and the preview shows them as one export.">
+
+<img src="docs/images/comparison.png" width="780" alt="The same three records compared side by side: configuration item and assignment group are the same in all, state and assigned to are shared by some, and the rest differ.">
 
 - **Put them in order** with the arrows, and mark the primary one with the star. Under **How they are related** you can say why they belong together. All of it goes into the export. What you write there is not redacted.
 - **If the page has changed** since you added the record you are on, the list says so and offers **Update**. It cannot tell for records that are not on screen.
@@ -124,6 +150,8 @@ Long-running records can have hundreds of entries. Under **Activity**, tick the 
 | **Exclude automated entries** | Leaves out authors such as "System", integrations and workflows, going by their name. "System Administrator" is not one, because people use that account |
 | **Exclude repeated entries** | Keeps only the latest of entries by one author that say the same. For automated entries the numbers may differ, as in "Disk at 91%" and "Disk at 95%" |
 | **Only entries with attachments** | Entries with a file or pasted image |
+
+<img src="docs/images/activity.png" width="780" alt="The activity filters: date range, entry limit, author, keywords, and checkboxes to exclude automated or repeated entries. The preview shows the activity, oldest first.">
 
 **Choose entries one by one** lists the entries of the ticked types, newest first. What you tick or untick there wins over the filters.
 
@@ -260,6 +288,8 @@ The format and prompt stay as you left them, for every table. Presets do not cha
 
 **Timeline** writes the activity as one series of events, by day, in Markdown. In a [collection](#collecting-related-records) it puts the events of all the selected records in one order, and says which record each is from.
 
+<img src="docs/images/timeline.png" width="780" alt="A timeline in the preview. The assignment changed at 09:22 and the priority at 09:26, each with who did it and the minutes since the previous event.">
+
 - **Which events:** the activity you selected, so the [filters](#filtering-activity) apply. Use **Exclude automated entries** to leave out noise. In a collection, that is the activity as it was when you added each record. The dates in Opened (or else Created), Resolved and Closed are events too, if the form shows those fields and they are selected. No other fields are included.
 - **Without a readable date:** an entry goes next to its neighbour in the record, under that day. If the record has no date that can be read, or it is a date on the form, it is listed at the end.
 - **What they are called:** what ServiceNow calls them. Changes of assignment, priority and state are pointed out in the heading. The extension does not guess what a note is about.
@@ -274,6 +304,8 @@ Tick **Redact sensitive data** above the preview to replace sensitive values wit
 The first time you open the extension, a short note explains how this differs from [Privacy mode](#privacy-mode), with a switch for each. **Compare with Privacy mode** opens it again.
 
 > **This cannot guarantee anonymity.** It works by matching patterns, so it will miss some things and flag others that are harmless. It does not recognise people's names, addresses or company names. Always read the preview before copying.
+
+<img src="docs/images/redaction.png" width="780" alt="Redaction turned on. An email address, a phone number and an IP address are listed with their values hidden, and the preview shows placeholders such as [EMAIL_1] in their place.">
 
 | Looks for | How |
 | --- | --- |
@@ -367,15 +399,33 @@ Copied text can contain personal data and internal work notes, even with redacti
 
 ## Development
 
+You need Node 22.18 or later.
+
+```bash
+npm install
+npm run build
+```
+
+Then load the `dist` folder with **Load unpacked**. After rebuilding, click the reload arrow on the extension's card.
+
 | Command | Does |
 | --- | --- |
 | `npm run watch` | Rebuilds on change, including HTML, CSS and the manifest |
+| `npm run package` | Builds, and makes `release/record-to-markdown.zip` for people to install. Needs the `zip` command |
 | `npm run test:unit` | Tests formatting, ordering and preferences |
 | `npm run test:e2e` | Tests extraction and the built extension in Chromium. Run `npx playwright install chromium` once first |
 | `npm run bench` | Times redaction and activity merging on large made-up records |
+| `npm run screenshots` | Takes the pictures in this file again, from the made-up records in `tests/screenshots`. Look at them before you commit them |
 | `npm test` | Type check and all tests |
 
-The version is set in `package.json` only, and the build puts it in the manifest. GitHub Actions runs `npm test` on pull requests and on `main`. For a tag such as `v1.7.0`, which must match that version, it also keeps the built extension as a zipped artifact.
+The version is set in `package.json` only, and the build puts it in the manifest. GitHub Actions runs `npm test` on pull requests and on `main`.
+
+### Releasing
+
+1. Set the version in `package.json`, then commit and push it.
+2. Tag that commit with the same version and push the tag, such as `git tag v2.0.0` and `git push origin v2.0.0`.
+
+If the tests pass and the tag matches the version, GitHub Actions publishes a release with `record-to-markdown.zip` and a list of changes. The download links here and in the setup guide always lead to the latest one.
 
 The logos in `src/popup/logos` are from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT) and are trademarks of their owners.
 

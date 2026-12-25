@@ -46,6 +46,8 @@ export class Popup {
   click = (selector: string) => this.evaluate<void>(`document.querySelector(${JSON.stringify(selector)}).click()`);
   /** The text of the preview, which is only written while it is open. Opens it if need be. */
   preview = () => this.evaluate<string>("if (document.querySelector('#preview-body').hidden) document.querySelector('#preview-toggle').click(); document.querySelector('#preview').textContent");
+  /** As if the computer were set to it. */
+  prefers = (scheme: "light" | "dark") => this.#send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
   async screenshot(): Promise<Buffer> {
     return Buffer.from((await this.#send("Page.captureScreenshot", { format: "png" })).data, "base64");
   }
@@ -102,6 +104,12 @@ export class Extension {
 
   isOpen = async (page: "/popup.html" | "/panel.html") => (await this.#targets(page)).length > 0;
 
+  /** Chrome opens them with a popup that `clickIcon` brings up, and they write its size in a corner, which would be in a picture. */
+  async closeDevTools(): Promise<void> {
+    const { targetInfos } = await this.#browser.send("Target.getTargets", { filter: [{ type: "page" }] });
+    for (const { targetId, url } of targetInfos) if (url.startsWith("devtools://")) await this.#browser.send("Target.closeTarget", { targetId });
+  }
+
   async openPopup(): Promise<Popup> {
     // An open popup would only be toggled shut.
     for (const { targetId } of await this.#targets("/popup.html")) await this.#browser.send("Target.closeTarget", { targetId });
@@ -139,10 +147,12 @@ async function withLocalChats(dist: string, port: number, access: boolean): Prom
   return copy;
 }
 
-export const test = base.extend<{ chats: "real" | "local" | "refused"; extension: Extension }>({
+export const test = base.extend<{ chats: "real" | "local" | "refused"; flags: string[]; extension: Extension }>({
   // The real ones cannot be reached from a test, so this suits those that open none.
   chats: ["real", { option: true }],
-  extension: async ({ chats }, use) => {
+  /** Settings of the browser, such as for a larger screen. The usual one is too low for all of the popup. */
+  flags: [[], { option: true }],
+  extension: async ({ chats, flags }, use) => {
     const sites: Record<string, Site> = {};
     const server = createServer((request, response) => {
       const { pathname } = new URL(request.url!, "http://localhost");
@@ -156,7 +166,7 @@ export const test = base.extend<{ chats: "real" | "local" | "refused"; extension
       channel: "chromium",
       headless: true,
       viewport: { width: 1200, height: 800 },
-      args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, "--enable-unsafe-extension-debugging", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost"],
+      args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, "--enable-unsafe-extension-debugging", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost", ...flags],
     });
     const browser = await context.browser()!.newBrowserCDPSession();
     await use(new Extension(context, browser, `http://localhost:${(server.address() as AddressInfo).port}`, sites));

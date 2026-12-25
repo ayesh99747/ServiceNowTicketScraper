@@ -72,7 +72,7 @@ export function showNote(message: string, stays: number, cancelId: string | null
   note.setAttribute("role", "status");
   note.textContent = message;
   note.style.cssText =
-    "position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:min(440px,90vw);padding:10px 16px;border-radius:8px;background:#0b6158;color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px #0004";
+    "position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:min(440px,90vw);padding:10px 16px;border-radius:8px;background:#032d42;color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px #0004";
   if (cancelId) {
     const cancel = document.createElement("button");
     cancel.type = "button";
