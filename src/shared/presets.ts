@@ -1,5 +1,5 @@
-import { defaultPreferences, isSelected, type TablePreferences } from "./preferences.ts";
-import { listOf, readPolicy } from "./policy.ts";
+import { type ActivityFilter, defaultPreferences, isSelected, LIMITS, PERIODS, type TablePreferences } from "./preferences.ts";
+import { listOf, propertiesOf, readPolicy } from "./policy.ts";
 import type { ActivityKind, ExtractedField } from "./types.ts";
 
 /**
@@ -13,6 +13,8 @@ export interface Preset {
   name: string;
   fields: string[] | null;
   activity: Record<ActivityKind, boolean>;
+  /** Missing from presets made before activity could be filtered. */
+  activityFilter?: ActivityFilter;
   includeEmpty: boolean;
   includeLink: boolean;
   privacy: boolean;
@@ -32,8 +34,8 @@ export function capture(prefs: TablePreferences, onForm: ExtractedField[]): Choi
   // A preset in use was turned into exceptions, so a field of it that is no longer here was deselected.
   const elsewhere = Object.keys(prefs.exceptions).filter((name) => prefs.exceptions[name] && !names.has(name));
   const everything = prefs.selectByDefault && !Object.values(prefs.exceptions).includes(false);
-  const { activity, includeEmpty, includeLink, privacy, attachments } = prefs;
-  return { fields: everything ? null : [...selected, ...elsewhere], activity: { ...activity }, includeEmpty, includeLink, privacy, attachments };
+  const { activity, activityFilter, includeEmpty, includeLink, privacy, attachments } = prefs;
+  return { fields: everything ? null : [...selected, ...elsewhere], activity: { ...activity }, activityFilter: { ...activityFilter }, includeEmpty, includeLink, privacy, attachments };
 }
 
 export function applyPreset(preset: Preset): TablePreferences {
@@ -42,6 +44,7 @@ export function applyPreset(preset: Preset): TablePreferences {
     selectByDefault: preset.fields === null,
     exceptions: Object.fromEntries((preset.fields ?? []).map((name) => [name, true])),
     activity: { ...defaults.activity, ...preset.activity },
+    activityFilter: { ...defaults.activityFilter, ...preset.activityFilter },
     includeEmpty: preset.includeEmpty ?? defaults.includeEmpty,
     includeLink: preset.includeLink ?? defaults.includeLink,
     privacy: preset.privacy ?? defaults.privacy,
@@ -60,6 +63,7 @@ export function differs(prefs: TablePreferences, preset: Preset, onForm: Extract
     (original.selectByDefault && !prefs.selectByDefault) ||
     [...names].some((name) => isSelected(prefs, name) !== isSelected(original, name)) ||
     (Object.keys(original.activity) as ActivityKind[]).some((kind) => prefs.activity[kind] !== original.activity[kind]) ||
+    (Object.keys(original.activityFilter) as (keyof ActivityFilter)[]).some((key) => prefs.activityFilter[key] !== original.activityFilter[key]) ||
     (["includeEmpty", "includeLink", "privacy", "attachments"] as const).some((option) => prefs[option] !== original[option])
   );
 }
@@ -89,7 +93,7 @@ const MAX_FIELDS = 2000;
 /** Reads a preset written outside the extension, or returns null. Takes only what it knows, and only if it is well formed. */
 export function parsePreset(raw: unknown): { table: string; name: string; choices: Choices } | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { table, name, fields = null, activity, ...options } = raw as Record<string, unknown>;
+  const { table, name, fields = null, activity, activityFilter, ...options } = raw as Record<string, unknown>;
   if (typeof table !== "string" || !TABLE_NAME.test(table) || typeof name !== "string" || !name.trim()) return null;
   if (fields !== null && !(Array.isArray(fields) && fields.length <= MAX_FIELDS && fields.every((field) => typeof field === "string" && field.length <= 200))) return null;
   const defaults = defaultPreferences();
@@ -97,6 +101,7 @@ export function parsePreset(raw: unknown): { table: string; name: string; choice
     const value = (from as Record<string, unknown> | null | undefined)?.[key];
     return typeof value === "boolean" ? value : otherwise;
   };
+  const { since, limit } = propertiesOf(activityFilter);
   const kinds = Object.keys(defaults.activity) as ActivityKind[];
   return {
     table: table.toLowerCase(),
@@ -104,6 +109,13 @@ export function parsePreset(raw: unknown): { table: string; name: string; choice
     choices: {
       fields: fields && [...new Set(fields as string[])],
       activity: Object.fromEntries(kinds.map((kind) => [kind, flag(activity, kind, defaults.activity[kind])])) as Record<ActivityKind, boolean>,
+      activityFilter: {
+        since: PERIODS.find((period) => period === since) ?? "all",
+        limit: LIMITS.find((count) => count === limit) ?? 0,
+        hideAutomated: flag(activityFilter, "hideAutomated", false),
+        hideRepeats: flag(activityFilter, "hideRepeats", false),
+        onlyWithFiles: flag(activityFilter, "onlyWithFiles", false),
+      },
       includeEmpty: flag(options, "includeEmpty", defaults.includeEmpty),
       includeLink: flag(options, "includeLink", defaults.includeLink),
       privacy: flag(options, "privacy", defaults.privacy),

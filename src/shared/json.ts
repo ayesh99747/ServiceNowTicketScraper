@@ -16,7 +16,7 @@ export function renderJson(doc: ExportDocument, prompt = ""): string {
     export: {
       exportedAt: doc.exportedAt.toISOString(),
       fields: fieldCounts,
-      activity: activityCounts && { included: activityCounts.included, total: activityCounts.total, totalIsMinimum: activityCounts.more, leftOut: activityCounts.leftOut, notLoaded: activityCounts.notLoaded },
+      activity: activityCounts && { included: activityCounts.included, total: activityCounts.total, totalIsMinimum: activityCounts.more, leftOut: activityCounts.leftOut, notLoaded: activityCounts.notLoaded, filters: doc.activityFilters },
       completeness: doc.partial ? "partial" : "no_gaps_detected",
       redaction: { enabled: doc.redacted !== null, valuesReplaced: doc.redacted ?? 0 },
       privacyMode: doc.privacy,

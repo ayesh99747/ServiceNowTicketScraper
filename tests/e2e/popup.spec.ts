@@ -293,7 +293,7 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   expect(await popup.text("#field-count")).toBe("2 of 10 fields");
   await choose(popup, "No preset");
   expect(await popup.text("#field-count")).toBe("10 of 10 fields");
-  expect(await popup.evaluate("[...document.querySelectorAll('#activity input')].every((box) => box.checked)")).toBe(true);
+  expect(await popup.evaluate("[...document.querySelectorAll('#activity-kinds input')].every((box) => box.checked)")).toBe(true);
   // What is unticked without a preset still carries over to the next record.
   await popup.click(box("state"));
   popup = await open("incident");

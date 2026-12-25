@@ -9,6 +9,10 @@ const HAS_EXTENSION = /\.[a-z0-9]{1,8}$/i;
 /** Such as "syslog". A link within a post can have any text, so there only a name with an extension will do. */
 const isBareName = (text: string, link: Element) => /^\S+$/.test(text) && !link.closest(".sn-as-card-body-journal");
 
+/** Whether an activity entry has a file or a pasted image. The author's picture can be stored as an attachment too. */
+export const hasFile = (parts: Iterable<Element>) =>
+  [...parts].some((el) => LINK.test((el.tagName === "A" ? el.getAttribute("href") : el.tagName === "IMG" ? el.getAttribute("src") : "") ?? "") && !el.closest("[class*='avatar'], .sn-as-card-header"));
+
 /** Files named among `links`, once each. Goes by the link's address, which is the same in every interface. */
 export function readAttachments(links: Iterable<Element>): Attachment[] {
   const found = new Map<string, Attachment>();

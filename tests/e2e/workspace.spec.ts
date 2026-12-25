@@ -86,8 +86,8 @@ test("classifies entries by component and translated compose label", async ({ pa
   await open(page, {
     ...small(),
     tiles: [
-      { label: "Arbeitsnotizen", time: "2026-01-04 08:00:00", body: "note" },
-      { label: "Kommentare", time: "2026-01-03 08:00:00", body: "reply" },
+      { label: "Arbeitsnotizen", time: "2026-01-04 08:00:00", body: `note <a href="/sys_attachment.do?sys_id=${"a".repeat(32)}">trace.log</a>` },
+      { label: "Kommentare", time: "2026-01-03 08:00:00", body: "reply", author: '<img class="avatar" src="/sys_attachment.do?sys_id=1">Abel' },
       { label: "Prüfnotiz", time: "2026-01-02 08:00:00", body: "unknown" },
       { tag: "audit-tile", label: "Feldänderungen", time: "2026-01-01 08:00:00", body: "Status: Neu" },
       { tag: "email-tile", label: "E-Mail", time: "2025-12-31 08:00:00", body: "Hallo", extra: "<button>Show more</button>" },
@@ -97,6 +97,8 @@ test("classifies entries by component and translated compose label", async ({ pa
   const { activity } = (await extract(page))!;
   expect(activity.entries.map((e) => e.kind)).toEqual(["email", "field_change", "other", "comment", "work_note"]);
   expect(activity.entries[1]!.text).toBe("Status: Neu");
+  // The picture next to an author is not an attachment.
+  expect(activity.entries.map((e) => !!e.files)).toEqual([false, false, false, false, true]);
   expect(activity.warnings).toEqual([expect.stringContaining("1 entry is shortened")]);
 });
 

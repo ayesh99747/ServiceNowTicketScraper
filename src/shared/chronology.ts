@@ -41,6 +41,34 @@ export function parseTimestamp(text: string, format: DateFormat): number | null 
   return value.getUTCMonth() === month - 1 && value.getUTCDate() === day ? value.getTime() : null;
 }
 
+/** A date as a clock on this computer's wall shows it, in the same terms as `parseTimestamp`. */
+export const wallClock = (date: Date) =>
+  Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds());
+
+/** No two time zones are further apart. */
+const ZONES_APART = 26 * 3_600_000;
+
+/**
+ * The time of each entry, listed oldest first, or null where one has no date, such as "2h ago". Null
+ * altogether if the dates can be read in more than one way, even knowing that none is in the future.
+ */
+export function readDates(timestamps: string[], now: Date): (number | null)[] | null {
+  const read = (text: string, format: DateFormat) => {
+    const time = parseTimestamp(text, format);
+    return time !== null && format === "named-month" ? wallClock(new Date(time)) : time;
+  };
+  const isDated = timestamps.map((text) => FORMATS.some((format) => read(text, format) !== null));
+  const latest = wallClock(now) + ZONES_APART;
+  const readings = FORMATS.map((format) => timestamps.map((text, i) => (isDated[i] ? read(text, format) : null)))
+    .filter((times) => times.every((time, i) => !isDated[i] || (time !== null && time <= latest)));
+  const inOrder = readings.filter((times) => {
+    const known = times.filter((time) => time !== null);
+    return known.every((time, i) => !i || time >= known[i - 1]!);
+  });
+  const [first, ...others] = inOrder.length ? inOrder : readings;
+  return first && others.every((times) => times.every((time, i) => time === first[i])) ? first : null;
+}
+
 export function resolveChronology(timestamps: string[]): Chronology {
   const indices = timestamps.map((_, i) => i);
   const newestFirst = indices.toReversed();

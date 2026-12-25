@@ -85,7 +85,28 @@
           <div id="choices" class="scroll">
             <p id="no-fields" class="muted" role="status" hidden></p>
             <div id="fields"></div>
-            <fieldset id="activity"></fieldset>
+            <fieldset id="activity">
+              <legend>Activity</legend>
+              <div id="activity-kinds"></div>
+              <div id="activity-filters">
+                <div class="filters">
+                  <label for="activity-since">Date range</label><select id="activity-since"></select>
+                  <label for="activity-limit">Entry limit</label><select id="activity-limit"></select>
+                  <label for="activity-author">Author</label><select id="activity-author" title="For this record only"></select>
+                  <label for="activity-keywords">Keywords</label><input id="activity-keywords" type="search" placeholder="vpn, timeout" title="Keeps entries with any of these, separated by commas. For this record only" autocomplete="off" spellcheck="false" />
+                </div>
+                <label class="choice" title="Entries by System, integrations, workflows and the like, going by the author's name"><input type="checkbox" id="hide-automated" /><span id="hide-automated-label"></span></label>
+                <label class="choice" title="Keeps only the latest of entries by one author that say the same. For automated entries, numbers may differ"><input type="checkbox" id="hide-repeats" /><span>Exclude repeated entries</span></label>
+                <label class="choice"><input type="checkbox" id="only-with-files" /><span id="only-with-files-label"></span></label>
+                <p id="activity-summary" role="status"></p>
+                <p id="activity-notes" role="status" hidden></p>
+                <details id="activity-picker">
+                  <summary>Choose entries one by one</summary>
+                  <button type="button" id="activity-unpick" class="link">Undo individual choices</button>
+                  <div id="activity-entries"></div>
+                </details>
+              </div>
+            </fieldset>
             <fieldset>
               <legend>Options</legend>
               <label class="choice"><input type="checkbox" id="include-empty" /><span>Include empty fields</span></label>

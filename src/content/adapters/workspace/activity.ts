@@ -1,5 +1,6 @@
 import type { ActivityEntry, ActivityHistory, ActivityKind } from "../../../shared/types.ts";
 import { allElements, deepElements, frameBody, isHidden, readText, singleLine } from "../../dom.ts";
+import { hasFile } from "../attachments.ts";
 import { JournalLabels } from "../journals.ts";
 import { buildHistory } from "./history.ts";
 import { identityOf, isOnScreen, tagOf, type WorkspaceRecord } from "./record.ts";
@@ -74,6 +75,7 @@ function readCard(tile: Element, card: Element, labels: JournalLabels): Activity
     text,
     changes: [],
     ...(shortened && { shortened }),
+    ...(hasFile(deepElements(card)) && { files: true }),
   };
 }
 

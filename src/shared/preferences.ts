@@ -1,5 +1,21 @@
 import type { ActivityKind, ExtractedField } from "./types.ts";
 
+export const PERIODS = ["all", "1d", "7d", "30d", "90d", "reassigned", "customer"] as const;
+/** 0 is no limit. */
+export const LIMITS: readonly number[] = [0, 5, 10, 20, 50, 100];
+
+/** Which activity to export, of the chosen types. What depends on one record's contents is kept apart, and never saved. */
+export interface ActivityFilter {
+  since: (typeof PERIODS)[number];
+  /** Keeps the latest. */
+  limit: number;
+  hideAutomated: boolean;
+  /** Keeps the latest of entries that say the same. */
+  hideRepeats: boolean;
+  onlyWithFiles: boolean;
+}
+export const noFilter = (): ActivityFilter => ({ since: "all", limit: 0, hideAutomated: false, hideRepeats: false, onlyWithFiles: false });
+
 /**
  * Per-table choices. Holds field names and toggles only, never values from a record.
  *
@@ -10,6 +26,7 @@ export interface TablePreferences {
   selectByDefault: boolean;
   exceptions: Record<string, boolean>;
   activity: Record<ActivityKind, boolean>;
+  activityFilter: ActivityFilter;
   includeEmpty: boolean;
   includeLink: boolean;
   /** Names of attached files. */
@@ -25,6 +42,7 @@ export function defaultPreferences(): TablePreferences {
     selectByDefault: true,
     exceptions: {},
     activity: { comment: true, work_note: true, field_change: true, email: true, other: true },
+    activityFilter: noFilter(),
     includeEmpty: false,
     includeLink: false,
     attachments: true,
@@ -66,7 +84,7 @@ export async function loadPreferences(table: string): Promise<TablePreferences> 
   const defaults = defaultPreferences();
   // Choices from before attachments could be read must not start exporting them, unless they were to export everything.
   const attachments = stored?.attachments ?? stored?.selectByDefault ?? defaults.attachments;
-  return { ...defaults, ...stored, attachments, activity: { ...defaults.activity, ...stored?.activity } };
+  return { ...defaults, ...stored, attachments, activity: { ...defaults.activity, ...stored?.activity }, activityFilter: { ...defaults.activityFilter, ...stored?.activityFilter } };
 }
 
 export async function savePreferences(table: string, prefs: TablePreferences): Promise<void> {

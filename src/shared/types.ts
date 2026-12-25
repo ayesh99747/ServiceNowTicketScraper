@@ -34,6 +34,8 @@ export interface ActivityEntry {
   changes: FieldChange[];
   /** The page shows only the start of the text. */
   shortened?: boolean;
+  /** The entry has an attached file or image. */
+  files?: boolean;
 }
 
 /** How many entries the page speaks of, set by interfaces that drop entries when scrolled away. */

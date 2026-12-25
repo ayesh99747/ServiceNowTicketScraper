@@ -1,6 +1,7 @@
 import { resolveChronology } from "../../../shared/chronology.ts";
 import type { ActivityEntry, ActivityHistory, FieldChange } from "../../../shared/types.ts";
 import { frameBody, isHidden, readText, singleLine } from "../../dom.ts";
+import { hasFile } from "../attachments.ts";
 import { isStandardJournal, JournalLabels } from "../journals.ts";
 import { UNCERTAIN_ORDER } from "../history.ts";
 import { completenessWarnings } from "./completeness.ts";
@@ -69,6 +70,7 @@ function readCard(card: Element, labels: JournalLabels): ActivityEntry {
     timestamp: readTimestamp(card),
     text,
     changes,
+    ...(hasFile(card.querySelectorAll("a, img")) && { files: true }),
   };
 }
 

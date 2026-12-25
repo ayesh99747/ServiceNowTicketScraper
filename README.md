@@ -65,9 +65,34 @@ Searching and filtering only change what is listed. A selected field is still ex
 
 Selections are remembered for the table, including those made by **Select populated**. A field that was empty then stays deselected on the next record, even if it has a value there. Click **Select populated** again on that record to include it.
 
+### Filtering activity
+
+Long-running records can have hundreds of entries. Under **Activity**, tick the types to include, then narrow them down:
+
+| Filter | What it keeps |
+| --- | --- |
+| **Date range** | The last 24 hours, 7, 30 or 90 days, or everything since the last reassignment or the last customer response |
+| **Entry limit** | The latest 5 to 100 of what the other filters left |
+| **Author** | Entries by one person |
+| **Keywords** | Entries with any of the words or phrases, separated by commas |
+| **Exclude automated entries** | Leaves out authors such as "System", integrations and workflows, going by their name. "System Administrator" is not one, because people use that account |
+| **Exclude repeated entries** | Keeps only the latest of entries by one author that say the same. For automated entries the numbers may differ, as in "Disk at 91%" and "Disk at 95%" |
+| **Only entries with attachments** | Entries with a file or pasted image |
+
+**Choose entries one by one** lists the entries of the ticked types, newest first. What you tick or untick there wins over the filters.
+
+The date range, entry limit and checkboxes are remembered for the table and saved in presets. The author, keywords and single choices apply to the record you are on, and are never saved, because they come from it. Picking a preset clears them.
+
+- Filters only see entries the page has loaded, so click **Load the rest** first if it is offered.
+- **Dates** are taken as your computer's local time. If ServiceNow shows another time zone, the edge of a range is off by the difference. If the dates could be read in more than one way, such as 03/04, the range is not applied and you are told.
+- **Last reassignment** is the last change of Assigned to or Assignment group, which may be the first assignment.
+- **Last customer response** is the last customer-facing comment by the person in Caller, Requested for, Opened for, Contact or Consumer. If the form shows none of these, nothing is left out and you are told.
+
+The export says which filters were used, so the LLM does not take a part for the whole. It does not repeat the author or keywords there.
+
 ### Presets
 
-A preset saves the selected fields, activity types and options under a name, for example "Customer response" with the descriptions and customer-facing comments, or "Troubleshooting" with the description, configuration item and work notes.
+A preset saves the selected fields, activity types and filters, and options under a name, for example "Customer response" with the descriptions and customer-facing comments, or "Troubleshooting" with the description, configuration item and work notes.
 
 1. Tick what the preset should include, starting from **Deselect all** if it is only a few fields.
 2. Click **Save as new** and name it.
@@ -92,13 +117,14 @@ An organisation can provide presets through Chrome's enterprise policy for this 
       "table": "incident",
       "name": "Customer response",
       "fields": ["short_description", "description"],
-      "activity": { "comment": true, "work_note": false, "field_change": false, "email": false, "other": false }
+      "activity": { "comment": true, "work_note": false, "field_change": false, "email": false, "other": false },
+      "activityFilter": { "since": "30d", "limit": 20, "hideAutomated": true }
     }
   ]
 }
 ```
 
-Leaving out `fields` selects every field, and an activity type that is not mentioned is included.
+Leaving out `fields` selects every field, and an activity type that is not mentioned is included. `activityFilter` is optional.
 
 The same policy can provide prompts and redaction settings:
 
@@ -207,7 +233,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | `activeTab` | Read a tab, only after you click the extension there |
 | `scripting` | Run the reader in that tab and its frames |
 | `sidePanel` | Stay open beside the page when you pin it |
-| `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, pinned fields, the export format, prompts you write, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
+| `storage` | Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, prompts you write, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
 
 It asks for no access to your ServiceNow address, so it works on any instance. The only sites it has standing access to are the four LLMs, where it does nothing but paste when you click a button. On its way there the record is held in memory, and is never saved to disk.
 

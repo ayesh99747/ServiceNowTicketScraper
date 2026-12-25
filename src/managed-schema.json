@@ -22,6 +22,17 @@
               "other": { "type": "boolean" }
             }
           },
+          "activityFilter": {
+            "type": "object",
+            "description": "Narrows down the chosen types. Leave out to include every entry",
+            "properties": {
+              "since": { "type": "string", "enum": ["all", "1d", "7d", "30d", "90d", "reassigned", "customer"], "description": "Days, or since the last reassignment or customer response" },
+              "limit": { "type": "integer", "description": "Only the latest 5, 10, 20, 50 or 100 entries. 0 is no limit" },
+              "hideAutomated": { "type": "boolean" },
+              "hideRepeats": { "type": "boolean" },
+              "onlyWithFiles": { "type": "boolean" }
+            }
+          },
           "includeEmpty": { "type": "boolean" },
           "includeLink": { "type": "boolean" },
           "privacy": { "type": "boolean" },

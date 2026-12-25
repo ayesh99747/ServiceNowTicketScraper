@@ -5,8 +5,8 @@ import { addPresets, readPresetFile, writePresetFile } from "../../src/shared/pr
 import { applyPreset, loadPresets, savePresets, type Preset } from "../../src/shared/presets.ts";
 
 const preset = (name: string, more: Partial<Preset> = {}): Preset => {
-  const { activity, includeEmpty, includeLink, privacy, attachments } = defaultPreferences();
-  return { id: name, name, fields: ["state"], activity, includeEmpty, includeLink, privacy, attachments, ...more };
+  const { activity, activityFilter, includeEmpty, includeLink, privacy, attachments } = defaultPreferences();
+  return { id: name, name, fields: ["state"], activity, activityFilter, includeEmpty, includeLink, privacy, attachments, ...more };
 };
 const names = (presets: Preset[]) => presets.map(({ name }) => name);
 

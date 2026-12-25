@@ -1,3 +1,4 @@
+import { noNarrowing, type Narrowing, selectEntries, type Selection } from "../shared/activity-filter.ts";
 import { loadPins, savePins, selectPopulated } from "../shared/field-tools.ts";
 import { buildExport, type ExportFormat, includedAttachments, includedEntries, includedFields, recordWarnings } from "../shared/export.ts";
 import { renderJson } from "../shared/json.ts";
@@ -5,8 +6,6 @@ import { renderMarkdown } from "../shared/markdown.ts";
 import { renderText } from "../shared/plain-text.ts";
 import {
   defaultPreferences,
-  includesActivity,
-  isWithheldByPrivacy,
   loadPreferences,
   savePreferences,
   setAllSelected,
@@ -18,23 +17,16 @@ import { addPresets, readPresetFile, writePresetFile } from "../shared/preset-fi
 import { applyPreset, capture, differs, loadPresets, type Preset, refresh, savePresets } from "../shared/presets.ts";
 import { defaultRedaction, loadRedaction, noPolicy, type RedactionPolicy, withPolicy, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields } from "../shared/redact.ts";
 import { allPrompts, loadOutput, type OutputSettings, type Prompt, saveOutput, savePrompts } from "../shared/prompts.ts";
-import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
+import type { ExtractedField, RecordSnapshot } from "../shared/types.ts";
+import { renderActivity, setUpActivity } from "./activity-panel.ts";
 import { setUpChats } from "./chat-bar.ts";
-import { $, choice, element } from "./dom.ts";
+import { $, element } from "./dom.ts";
 import { renderFieldList, setUpFieldList, showSelection } from "./field-list.ts";
 import { setUpOutput, showOutputSettings } from "./output-bar.ts";
 import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
 import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
 import { renderPresets, setUpPresets } from "./preset-bar.ts";
 import { findingsIn, setUpRedaction, showFindings, showPreview, showRedactionSettings } from "./redaction-panel.ts";
-
-const ACTIVITY_NAMES: Record<ActivityKind, string> = {
-  comment: "Comments (customer-facing)",
-  work_note: "Work notes (internal)",
-  field_change: "Field changes",
-  email: "Emails",
-  other: "Other activity",
-};
 
 let record: RecordSnapshot | null = null;
 let prefs: TablePreferences | null = null;
@@ -45,6 +37,8 @@ let sensitiveFields = new Set<string>();
 let policy: RedactionPolicy = noPolicy();
 /** Values the user chose to leave in this record. Held in memory only. */
 let keptValues = new Set<string>();
+/** What narrows the activity of this record. Held in memory only as well. */
+let narrowing: Narrowing = noNarrowing();
 let keptFor = "";
 let documentId = "";
 /** Names of the fields listed first on this table. */
@@ -113,28 +107,6 @@ function renderFields(current: TablePreferences, fields: ExtractedField[], fresh
   renderFieldList({ fields, prefs: current, pinned, sensitive, locked: policy.sensitiveFields }, fresh);
 }
 
-function renderActivity(current: TablePreferences, { activity }: RecordSnapshot): void {
-  const group = $("activity");
-  const kinds = (Object.keys(ACTIVITY_NAMES) as ActivityKind[])
-    .map((kind) => ({ kind, count: activity.entries.filter((entry) => entry.kind === kind).length }))
-    .filter(({ kind, count }) => count || kind === "comment" || kind === "work_note");
-  group.hidden = !activity.present;
-  const focused = document.activeElement?.closest<HTMLElement>("[data-kind]")?.dataset.kind;
-  group.replaceChildren(
-    element("legend", "Activity"),
-    ...kinds.map(({ kind, count }) => {
-      const withheld = isWithheldByPrivacy(current, kind);
-      const row = choice(`${ACTIVITY_NAMES[kind]}: ${count}${withheld ? " (left out by privacy mode)" : ""}`, includesActivity(current, kind), (on) =>
-        update((p) => ({ ...p, activity: { ...p.activity, [kind]: on } })),
-      );
-      row.querySelector("input")!.disabled = withheld;
-      row.dataset.kind = kind;
-      return row;
-    }),
-  );
-  if (focused) group.querySelector<HTMLElement>(`[data-kind="${focused}"] input`)?.focus();
-}
-
 /** Repeats the last result while nothing it depends on was replaced. None of it is ever changed in place. */
 function rememberLast<A extends unknown[], R>(work: (...args: A) => R): (...args: A) => R {
   let last: { args: A; result: R } | null = null;
@@ -151,7 +123,10 @@ const redact = rememberLast((of: RecordSnapshot, settings: RedactionSettings, ma
 function renderOutput(): void {
   if (!record || !prefs) return;
   const redacted = redact(record, redaction, sensitiveFields, policy, keptValues);
-  const context = { now: new Date(), boundary };
+  const now = new Date();
+  // Redaction keeps the entries in their places, so what is chosen on the original holds for the copy.
+  const selection = selectEntries(record, prefs, narrowing, now);
+  const context = { now, boundary, selection };
   const build = (replaced: number) => buildExport(redacted.record, prefs!, { ...context, redacted: redaction.enabled ? replaced : null });
   const render = RENDERERS[output.format];
   // The count goes into the export, and is only known once it has been written.
@@ -162,19 +137,20 @@ function renderOutput(): void {
   showPreview(exported, findings.map(({ finding }) => finding));
   showFindings(findings);
   const chosen = includedFields(record, prefs).length;
-  const entries = includedEntries(record, prefs).length;
+  const entries = selection.chosen.size;
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
   $("size").textContent = `${exported.length.toLocaleString()} characters, ~${estimateTokens(exported).toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${redaction.enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
   $("status").textContent = "";
   renderNotice(record, prefs);
-  renderPrivacy(chosen, record, prefs);
+  renderPrivacy(chosen, record, prefs, selection);
+  renderActivity({ activity: record.activity, prefs, narrowing, selection });
 }
 
 /** Says what a privacy-mode export still holds, since nothing can check free text for the user. */
-function renderPrivacy(chosen: number, current: RecordSnapshot, choices: TablePreferences): void {
+function renderPrivacy(chosen: number, current: RecordSnapshot, choices: TablePreferences, selection: Selection): void {
   const summary = $("privacy-summary");
   summary.hidden = !choices.privacy;
-  const entries = includedEntries(current, choices);
+  const entries = includedEntries(current, choices, selection);
   const kinds = (["comment", "work_note", "email"] as const)
     .map((kind) => ({ kind, count: entries.filter((entry) => entry.kind === kind).length }))
     .filter(({ count }) => count)
@@ -200,7 +176,10 @@ function renderNotice(current: RecordSnapshot, choices: TablePreferences): void 
 function renderRecord(next: RecordSnapshot, current: TablePreferences, fresh = false): void {
   // Two unsaved records can look the same, so the page itself counts too.
   const identity = JSON.stringify([documentId, next.table, next.url || next.draftKey || next.displayValue]);
-  if (identity !== keptFor) keptValues = new Set();
+  if (identity !== keptFor) {
+    keptValues = new Set();
+    narrowing = noNarrowing();
+  }
   keptFor = identity;
   $("message").hidden = true;
   $("record").hidden = false;
@@ -211,7 +190,6 @@ function renderRecord(next: RecordSnapshot, current: TablePreferences, fresh = f
 
   showPresets(current);
   renderFields(current, next.fields, fresh);
-  renderActivity(current, next);
   $<HTMLInputElement>("include-empty").checked = current.includeEmpty;
   $<HTMLInputElement>("include-link").checked = current.includeLink;
   $<HTMLInputElement>("include-attachments").checked = current.attachments;
@@ -315,6 +293,7 @@ setUpRedaction({
 
 setUpPresets({
   choose(id) {
+    narrowing = noNarrowing();
     const preset = presets.find((candidate) => candidate.id === id);
     if (preset) replaceChoices(applyPreset(preset));
     else replaceChoices(defaultPreferences());
@@ -408,6 +387,15 @@ setUpOutput({
   },
 });
 
+setUpActivity({
+  includeKind: (kind, on) => update((p) => ({ ...p, activity: { ...p.activity, [kind]: on } })),
+  filter: (change) => update((p) => ({ ...p, activityFilter: { ...p.activityFilter, ...change } })),
+  narrow(change) {
+    narrowing = { ...narrowing, ...change };
+    renderOutput();
+  },
+});
+
 setUpFieldList({
   select: (names, on) => update((p) => names.reduce((next, name) => setSelected(next, name, on), p)),
   selectAll: (on) => update((p) => setAllSelected(p, on)),
@@ -427,7 +415,6 @@ $<HTMLInputElement>("include-link").addEventListener("change", (event) => {
 $<HTMLInputElement>("privacy").addEventListener("change", (event) => {
   const privacy = (event.target as HTMLInputElement).checked;
   update((p) => ({ ...p, privacy }));
-  if (record && prefs) renderActivity(prefs, record);
 });
 $<HTMLInputElement>("include-attachments").addEventListener("change", (event) => {
   const attachments = (event.target as HTMLInputElement).checked;
@@ -459,6 +446,7 @@ function watch(tabId: number): void {
   watched?.page.stop();
   record = null;
   keptValues = new Set();
+  narrowing = noNarrowing();
   keptFor = "";
   access = true;
   showMessage("Reading the page…");

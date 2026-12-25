@@ -1,3 +1,4 @@
+import { noFilter } from "./preferences.ts";
 import { type Choices, MAX_NAME_LENGTH, parsePreset, type Preset } from "./presets.ts";
 
 const FORMAT = "record-to-markdown-presets";
@@ -35,8 +36,8 @@ export function readPresetFile(text: string): FilePreset[] {
 }
 
 const sameChoices = (a: Choices, b: Choices) => {
-  const key = ({ fields, activity, includeEmpty, includeLink, privacy, attachments }: Choices) =>
-    JSON.stringify([fields && fields.toSorted(), Object.entries(activity).toSorted(), !!includeEmpty, !!includeLink, !!privacy, attachments ?? fields === null]);
+  const key = ({ fields, activity, activityFilter, includeEmpty, includeLink, privacy, attachments }: Choices) =>
+    JSON.stringify([fields && fields.toSorted(), Object.entries(activity).toSorted(), Object.entries({ ...noFilter(), ...activityFilter }).toSorted(), !!includeEmpty, !!includeLink, !!privacy, attachments ?? fields === null]);
   return key(a) === key(b);
 };
 

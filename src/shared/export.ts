@@ -1,3 +1,4 @@
+import { noNarrowing, type Selection, selectEntries } from "./activity-filter.ts";
 import { includesActivity, isSelected, selectedFields, type TablePreferences } from "./preferences.ts";
 import type { Attachment, ActivityEntry, ActivityKind, ExtractedField, RecordSnapshot } from "./types.ts";
 
@@ -9,6 +10,8 @@ export interface ExportContext {
   boundary: string;
   /** How many values were replaced, or null when redaction is off. */
   redacted: number | null;
+  /** Which entries to include, by position. By default, what the preferences alone would choose. */
+  selection?: Selection;
 }
 
 /** What an export says, before it is written in any one format. */
@@ -24,6 +27,8 @@ export interface ExportDocument {
   fieldCounts: { included: number; total: number; leftOut: number; empty: number };
   /** Null when no activity was wanted, or there was none to read. */
   activityCounts: { included: number; total: number; leftOut: number; notLoaded: number; more: boolean } | null;
+  /** How the user narrowed the activity down, so that a part is not taken for the whole. */
+  activityFilters: string[];
   /** Whether there are signs that something could not be read. The absence of signs is not proof. */
   partial: boolean;
   redacted: number | null;
@@ -37,12 +42,10 @@ export interface ExportDocument {
 
 export const singleLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-export function includedEntries(record: RecordSnapshot, prefs: TablePreferences): ActivityEntry[] {
-  // A comment made together with an update lists the changed fields too.
+export function includedEntries(record: RecordSnapshot, prefs: TablePreferences, { chosen }: Selection): ActivityEntry[] {
   const keepChanges = includesActivity(prefs, "field_change");
   return record.activity.entries
-    .filter((entry) => includesActivity(prefs, entry.kind))
-    .filter((entry) => keepChanges || entry.text || !entry.changes.length)
+    .filter((_, i) => chosen.has(i))
     .map((entry) => (keepChanges ? entry : { ...entry, changes: [] }));
 }
 
@@ -77,11 +80,11 @@ const PRIVACY_NOTE = "The record's identifier, field changes and unrecognised ac
 const REDACTION_NOTE =
   "Some values were replaced by placeholders in square brackets. The same placeholder always stands for the same value. This was done automatically and may have missed some.";
 
-export function buildExport(record: RecordSnapshot, prefs: TablePreferences, { now, boundary, redacted }: ExportContext): ExportDocument {
+export function buildExport(record: RecordSnapshot, prefs: TablePreferences, { now, boundary, redacted, selection = selectEntries(record, prefs, noNarrowing(), now) }: ExportContext): ExportDocument {
   const { activity } = record;
   const chosen = includedFields(record, prefs);
   const fields = prefs.includeEmpty ? chosen : chosen.filter((field) => field.value || field.unread);
-  const entries = includedEntries(record, prefs);
+  const entries = includedEntries(record, prefs, selection);
   const wantsActivity = (Object.keys(prefs.activity) as ActivityKind[]).some((kind) => includesActivity(prefs, kind));
   const identifier = singleLine(visibleIdentifier(record, prefs));
 
@@ -104,6 +107,7 @@ export function buildExport(record: RecordSnapshot, prefs: TablePreferences, { n
             more: !!activity.listing?.windowed && !activity.listing.reachedEnd && !activity.unread,
           }
         : null,
+    activityFilters: wantsActivity && activity.present ? selection.applied : [],
     partial: !!record.incomplete || chosen.some((field) => field.unread) || (wantsActivity && (!!activity.incomplete || activity.unread > 0)),
     redacted,
     privacy: prefs.privacy,
@@ -162,6 +166,7 @@ export function describeExport(doc: ExportDocument): [string, string][] {
     ["Times in the record", "As shown in ServiceNow, in the time zone of the person who exported it"],
     ["Fields included", `${f.included} of ${f.total}${because([[f.leftOut, "left out by choice"], [f.empty, "empty"]])}`],
     ["Activity included", activity],
+    ...(doc.activityFilters.length ? [["Activity filter", doc.activityFilters.join(", ")] as [string, string]] : []),
     ["Completeness", doc.partial ? "Partial, see the export warnings" : "No gaps detected"],
     ["Redaction", doc.redacted === null ? "Off" : `Enabled, ${doc.redacted} ${doc.redacted === 1 ? "value" : "values"} replaced`],
     ...(doc.privacy ? [["Privacy mode", "On"] as [string, string]] : []),
