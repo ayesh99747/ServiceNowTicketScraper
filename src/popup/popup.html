@@ -25,9 +25,21 @@
         <button type="button" class="link toggle-panel">Pin to side</button>
       </header>
       <div id="notice" class="notice" hidden>
-        <ul id="warnings" aria-label="Warnings" aria-live="polite"></ul>
+        <div class="warnings">
+          <p id="load-stopped" role="status" hidden></p>
+          <ul id="warnings" aria-label="Warnings" aria-live="polite"></ul>
+        </div>
         <button type="button" id="load-rest" title="Scrolls through the record on the page, then returns to where you were">Load the rest</button>
         <button type="button" id="open-details-notice">Open Details</button>
+      </div>
+
+      <div id="loading" class="loading" hidden>
+        <div class="loading-body">
+          <div class="loading-row"><span id="loading-title" role="status"></span><span id="loading-percent"></span></div>
+          <progress id="loading-bar" max="100" aria-labelledby="loading-title"></progress>
+          <div class="loading-row muted"><span id="loading-fields"></span><span id="loading-activity"></span></div>
+        </div>
+        <button type="button" id="load-cancel">Cancel</button>
       </div>
 
       <p id="privacy-summary" class="privacy" role="status" hidden></p>

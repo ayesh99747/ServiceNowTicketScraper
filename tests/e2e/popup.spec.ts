@@ -93,7 +93,8 @@ test("loads the rest of a workspace record on request", async ({ extension }, in
   await info.attach("workspace", { body: await popup.screenshot(), contentType: "image/png" });
 
   await popup.click("#load-rest");
-  await expect.poll(() => popup.evaluate("document.querySelector('#notice').hidden"), { timeout: 12_000 }).toBe(true);
+  await expect.poll(() => popup.text("#preview"), { timeout: 12_000 }).toContain("- Completeness: No gaps detected");
+  await expect.poll(() => popup.evaluate("document.querySelector('#notice').hidden && document.querySelector('#loading').hidden")).toBe(true);
   const preview = await popup.text("#preview");
   expect(preview).toContain("- **Opened by:** System Administrator");
   expect(preview).toContain("### 2026-02-28 10:00:00 | Customer-facing comment | Abel Tuter");

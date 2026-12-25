@@ -82,6 +82,20 @@ test("stops loading when the popup closes and gives up on fields that never load
   expect(elapsed[1]).toBeLessThan(6000);
 });
 
+test("says why it stopped loading", async ({ page }) => {
+  await open(page, longIncident);
+  const outcomes = await page.evaluate(`(async () => {
+    const cancelled = await Extraction.loadRest(document, () => {}, AbortSignal.timeout(100));
+    const now = Date.now;
+    let calls = 0;
+    Date.now = () => now() + (calls++ > 20 ? 61_000 : 0);
+    const timedOut = await Extraction.loadRest(document, () => {}, new AbortController().signal);
+    Date.now = now;
+    return [cancelled, timedOut, await Extraction.loadRest(document, () => {}, new AbortController().signal)];
+  })()`);
+  expect(outcomes).toEqual(["cancelled", "timed-out", "end"]);
+});
+
 test("classifies entries by component and translated compose label", async ({ page }) => {
   await open(page, {
     ...small(),

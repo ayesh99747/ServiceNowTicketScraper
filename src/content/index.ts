@@ -1,4 +1,4 @@
-import { PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
+import { type CancelLoadRequest, PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
 import { emptyPageHint, extractRecord, loadRest, unopenedFormTab } from "./adapters/registry.ts";
 import { allShadowRoots, inOneScan } from "./dom.ts";
@@ -29,6 +29,8 @@ function serve(port: chrome.runtime.Port): () => void {
   /** Held only while the popup is open, and gone with it. */
   let snapshot: RecordSnapshot | null = null;
   let loading: AbortController | null = null;
+  let stopped: { reason: "cancelled" | "timed-out"; record: string } | null = null;
+  let isOpen = true;
 
   const report = (): FrameReport => {
     snapshot = fillUnread(extractRecord(document), snapshot);
@@ -39,6 +41,7 @@ function serve(port: chrome.runtime.Port): () => void {
       hint: window === window.top ? emptyPageHint(document) : null,
       canOpenForm: (!snapshot || !!snapshot.partial) && !!unopenedFormTab(document),
       loadingRest: loading !== null,
+      stoppedLoading: stopped && snapshot && identityOf(snapshot) === stopped.record ? stopped.reason : null,
     };
   };
 
@@ -81,19 +84,22 @@ function serve(port: chrome.runtime.Port): () => void {
     for (const root of allShadowRoots(document)) observe(root);
   };
 
-  port.onMessage.addListener(async (message: LoadRestRequest) => {
+  port.onMessage.addListener(async (message: LoadRestRequest | CancelLoadRequest) => {
+    if (message.type === "cancel-load") return loading?.abort();
     if (message.type !== "load-rest" || loading) return;
     loading = new AbortController();
     const { signal } = loading;
+    stopped = null;
     send();
     const startedOn = snapshot && identityOf(snapshot);
     try {
       const outcome = await loadRest(document, () => !signal.aborted && send(), signal);
       // The user may have moved on to another record, whose activity nobody has gone through.
       if (outcome === "end" && snapshot?.activity.listing && identityOf(snapshot) === startedOn) snapshot.activity.listing.reachedEnd = true;
+      if (startedOn !== null && (outcome === "cancelled" || outcome === "timed-out")) stopped = { reason: outcome, record: startedOn };
     } finally {
       loading = null;
-      if (!signal.aborted) send();
+      if (isOpen) send();
     }
   });
   document.addEventListener("input", schedule, true);
@@ -101,6 +107,7 @@ function serve(port: chrome.runtime.Port): () => void {
   window.addEventListener("resize", schedule);
 
   const stop = () => {
+    isOpen = false;
     loading?.abort();
     clearTimeout(timer);
     observer.disconnect();

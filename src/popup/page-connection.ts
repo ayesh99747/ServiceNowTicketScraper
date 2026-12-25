@@ -1,5 +1,5 @@
 import { isChat } from "../shared/chats.ts";
-import { PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
+import { type CancelLoadRequest, PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
 
 const RETRY_MS = 1500;
 
@@ -39,7 +39,7 @@ export interface PageWatch {
 }
 
 export type PageState =
-  | { kind: "reports"; reports: FrameReport[]; loadRest: () => void; openForm: (() => void) | null }
+  | { kind: "reports"; reports: FrameReport[]; loadRest: () => void; cancelLoad: () => void; openForm: (() => void) | null }
   | { kind: "no-access" };
 
 /**
@@ -91,13 +91,15 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
     };
     const emit = () => {
       const best = bestReport(reports.values());
-      const loadRest = () => {
+      const ask = (request: LoadRestRequest | CancelLoadRequest) => {
         const owner = [...reports].find(([, candidate]) => candidate === best)?.[0];
-        if (owner !== undefined) byFrame.get(owner)?.postMessage({ type: "load-rest" } satisfies LoadRestRequest);
+        if (owner !== undefined) byFrame.get(owner)?.postMessage(request);
       };
+      const loadRest = () => ask({ type: "load-rest" });
+      const cancelLoad = () => ask({ type: "cancel-load" });
       const target = frameToSwitch(reports);
       const openForm = target === null ? null : () => void switchTab(tabId, target);
-      onChange({ kind: "reports", reports: [...reports.values()], loadRest, openForm });
+      onChange({ kind: "reports", reports: [...reports.values()], loadRest, cancelLoad, openForm });
     };
     for (const { frameId, documentId } of frames) {
       const port = chrome.tabs.connect(tabId, { name: PORT_NAME, frameId });

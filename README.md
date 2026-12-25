@@ -191,7 +191,11 @@ Open the tab that shows the record's form, usually **Details**. If you are on an
 
 If the form is showing but the popup says "No record found", click **Copy page structure** and send the result to whoever maintains the extension. It lists component names and sizes, with no record text, values or IDs. Never share the page's own source: it can contain a token for your session.
 
-Workspaces load fields and activity only as you scroll to them. Anything missing is listed as **Not loaded**. Click **Load the rest** to have the extension scroll through the record and then return to where you were. It can take a few seconds on a long record. Keep the popup open, or pin it first, because what it gathered is forgotten when it closes.
+Workspaces load fields and activity only as you scroll to them. Anything missing is listed as **Not loaded**. Click **Load the rest** to have the extension scroll through the record and then return to where you were. It can take a few seconds on a long record, and runs for a minute at most.
+
+While it runs, you see how many fields and activity entries have loaded. If the page does not reveal how many entries there are, only the number so far is shown, without a percentage. **Cancel** stops it, returns the page to where you were and keeps what has loaded. The export then says what is missing, and **Load the rest** can finish the job.
+
+Keep the popup open, or pin it first, because what it gathered is forgotten when it closes.
 
 ### What gets exported
 

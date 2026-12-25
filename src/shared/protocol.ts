@@ -17,6 +17,8 @@ export interface FrameReport {
   canOpenForm: boolean;
   /** Whether a "load the rest" request is running. */
   loadingRest: boolean;
+  /** Why the last such request for this record ended early, if it did. */
+  stoppedLoading: "cancelled" | "timed-out" | null;
 }
 
 /** Sent by a popup as it opens. A panel pinned in the same window answers true and takes over. */
@@ -28,4 +30,8 @@ export interface PanelRequest {
 /** Sent by the popup when the user asks for the parts of the record the page has not loaded. */
 export interface LoadRestRequest {
   type: "load-rest";
+}
+/** Ends that early. What was loaded is kept. */
+export interface CancelLoadRequest {
+  type: "cancel-load";
 }

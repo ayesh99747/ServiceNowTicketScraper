@@ -23,6 +23,7 @@ import { renderActivity, setUpActivity } from "./activity-panel.ts";
 import { setUpChats } from "./chat-bar.ts";
 import { $, element } from "./dom.ts";
 import { renderFieldList, setUpFieldList, showSelection } from "./field-list.ts";
+import { renderLoading, setUpLoading } from "./load-panel.ts";
 import { setUpOutput, showOutputSettings } from "./output-bar.ts";
 import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
 import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
@@ -54,7 +55,9 @@ let exported = "";
 const boundary = crypto.randomUUID().slice(0, 8);
 const RENDERERS: Record<ExportFormat, typeof renderMarkdown> = { markdown: renderMarkdown, text: renderText, json: renderJson };
 let loadingRest = false;
+let stoppedLoading: "cancelled" | "timed-out" | null = null;
 let requestRest = () => {};
+let cancelRest = () => {};
 let openForm: (() => void) | null = null;
 let lastState: PageState | null = null;
 
@@ -167,14 +170,12 @@ function renderPrivacy(chosen: number, current: RecordSnapshot, choices: TablePr
 
 function renderNotice(current: RecordSnapshot, choices: TablePreferences): void {
   const warnings = [...recordWarnings(current, choices), ...current.activity.warnings];
-  const more = current.activity.unread > 0 || (current.activity.listing?.windowed && !current.activity.listing.reachedEnd) || current.fields.some((field) => field.unread);
-  $("notice").hidden = !warnings.length && !more;
+  const more = !!current.activity.unread || (!!current.activity.listing?.windowed && !current.activity.listing.reachedEnd) || current.fields.some((field) => field.unread);
+  // While loading, the warnings would only count down what the progress already shows.
+  $("notice").hidden = loadingRest || (!warnings.length && !more);
   $("open-details-notice").hidden = !openForm;
   $("warnings").replaceChildren(...warnings.map((warning) => element("li", warning)));
-  const button = $<HTMLButtonElement>("load-rest");
-  button.hidden = !more && !loadingRest;
-  button.disabled = loadingRest;
-  button.textContent = loadingRest ? "Loading…" : "Load the rest";
+  renderLoading({ record: current, loading: loadingRest, stopped: stoppedLoading, more });
 }
 
 function renderRecord(next: RecordSnapshot, current: TablePreferences, fresh = false): void {
@@ -212,8 +213,10 @@ async function onPageChange(state: PageState): Promise<void> {
   const best = bestReport(state.reports);
   const next = best?.snapshot ?? null;
   loadingRest = best?.loadingRest ?? false;
+  stoppedLoading = best?.stoppedLoading ?? null;
   documentId = best?.documentId ?? "";
   requestRest = state.loadRest;
+  cancelRest = state.cancelLoad;
   openForm = state.openForm;
   lastState = state;
   const changedTable = next?.table !== record?.table || (!!best && best.instance !== instance);
@@ -434,7 +437,7 @@ document.addEventListener("keydown", async (event) => {
   event.preventDefault();
   if ((await copy()) && !inPanel) window.close();
 });
-$("load-rest").addEventListener("click", () => requestRest());
+setUpLoading(() => requestRest(), () => cancelRest());
 for (const id of ["open-details", "open-details-notice"]) $(id).addEventListener("click", () => openForm?.());
 setUpChats(
   () => {
