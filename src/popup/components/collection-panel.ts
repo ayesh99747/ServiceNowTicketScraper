@@ -97,6 +97,14 @@ function row(record: Collected, i: number, all: Collected[], onScreen: OnScreen)
   return item;
 }
 
+/** By the list of records, which is replaced whenever any of them changes. They can take megabytes, so they are not measured for anything else. */
+const sizes = new WeakMap<Collected[], number>();
+function sizeOf({ records, ...rest }: Collection): number {
+  const size = sizes.get(records) ?? JSON.stringify(records).length;
+  sizes.set(records, size);
+  return size + JSON.stringify(rest).length;
+}
+
 /** `tokens` is the size of the whole export. */
 export function renderList(tokens: number, onScreen: OnScreen): void {
   const records = state.collection?.records ?? [];
@@ -113,7 +121,7 @@ export function renderList(tokens: number, onScreen: OnScreen): void {
   }
   const about = $<HTMLInputElement>("collection-about");
   if (document.activeElement !== about) about.value = state.collection?.relationship ?? "";
-  $("collection-space").textContent = `${Math.ceil((JSON.stringify(state.collection).length / COLLECTION.size) * 100)}% of the room for this collection is used.`;
+  $("collection-space").textContent = `${Math.ceil(((state.collection ? sizeOf(state.collection) : 0) / COLLECTION.size) * 100)}% of the room for this collection is used.`;
   $("collection-total").textContent = chosen.length ? `${plural(chosen.length, "record")}, ~${tokens.toLocaleString()} tokens together` : "Nothing selected";
   for (const [id, pressed] of [["collection-compare", state.comparing], ["collection-export", !state.comparing]] as const) $(id).ariaPressed = String(pressed);
 }

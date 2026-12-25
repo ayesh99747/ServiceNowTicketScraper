@@ -558,6 +558,8 @@ test("exports in three formats, with a prompt the user can change", async ({ ext
   await type("prompt-name", "Reply");
   // Said rather than cut short, since the end of a long paste would go unnoticed.
   await popup.evaluate(`{ const t = document.querySelector("#prompt-text"); t.value = "x".repeat(20001); }`);
+  await popup.evaluate('document.querySelector("#prompt-text").dispatchEvent(new Event("input"))');
+  expect(await popup.text("#prompt-problem")).toContain("It has 20,001.");
   await popup.click("#prompt-form button:not([type])");
   expect(await popup.text("#prompt-problem")).toBe("Shorten the prompt to 20,000 characters. It has 20,001.");
   expect(await prompts()).not.toContain("Reply");

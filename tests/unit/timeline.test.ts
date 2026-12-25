@@ -86,3 +86,18 @@ test("record text cannot pass for the timeline's own structure", () => {
 test("writes durations people can read", () => {
   assert.deepEqual([0, 59_000, 60_000, 3_600_000, 5_460_000, 86_400_000, 100_000_000].map(duration), ["less than a minute", "less than a minute", "1 min", "1 h", "1 h 31 min", "1 d", "1 d 3 h"]);
 });
+test("puts an entry without a date under the day of its neighbour, not of another record", () => {
+  const earlier = doc([entry("2026-03-01 09:00", "Early")]);
+  const later = doc([entry("just now", "No date"), entry("2026-03-05 10:00", "Late")], {}, {}, "INC2");
+  const text = renderTimelines([earlier, later], { now, prompt: "", facts: [] });
+  assert.deepEqual(text.match(/^##+ (?!Export).*/gm), ["## 2026-03-01", "### 09:00 — Internal work note", "## 2026-03-05", "### just now — Internal work note", "### 10:00 — Internal work note"]);
+});
+test("a record whose dates cannot be read costs no other its dates on the form", () => {
+  const german = doc([entry("13.03.2026 09:00")], { opened_at: ["Opened", "13.03.2026 08:00"], resolved_at: ["Resolved", "14.03.2026 08:00"] });
+  const iso = doc([entry("2026-03-20 09:00")], { opened_at: ["Opened", "2026-03-20 08:00"] }, {}, "INC2");
+  assert.deepEqual(buildTimeline([german, iso], now).events.map(({ title, record }) => `${title} ${record}`), ["Opened 0", "Internal work note 0", "Resolved 0", "Opened 1", "Internal work note 1"]);
+  // One that cannot be read at all is said to be so, and does not go missing.
+  const vague = buildTimeline([doc([entry("2026-03-20 09:00")], { opened_at: ["Opened", "03/04/2026 08:00"] })], now);
+  assert.deepEqual([vague.events.map(({ title }) => title), vague.unplaced.map(({ title }) => title)], [["Internal work note"], ["Opened"]]);
+  assert.match(timeProblem(vague)!, /^1 of 2 events has no date/);
+});

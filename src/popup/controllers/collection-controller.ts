@@ -1,11 +1,11 @@
-import { collect, type Collection, collectionKey, loadCollection, move, updateCollection } from "../../shared/collection/collection.ts";
+import { collect, type Collection, collectionKey, isOwn, loadCollection, move, updateCollection } from "../../shared/collection/collection.ts";
 import { COLLECTION } from "../../shared/limits.ts";
 import { currentRules } from "../../shared/privacy/redact.ts";
 import { StorageError } from "../../shared/storage.ts";
 import { closeReview } from "../components/chat-review.ts";
 import { collectionState, renderWaysIn, setCollectionState, setUpCollectionPanel } from "../components/collection-panel.ts";
 import { $ } from "../dom.ts";
-import { canExport, renderOutput, takeCurrent } from "./export-controller.ts";
+import { canExport, renderOutput, renderSoon, takeCurrent } from "./export-controller.ts";
 import { messageOf, setStatus } from "../problems.ts";
 import { session } from "../session/record-session.ts";
 import { isCollecting, showCollecting } from "../view.ts";
@@ -15,6 +15,8 @@ import { isCollecting, showCollecting } from "../view.ts";
 let instance = "";
 let confirming = false;
 let back = () => {};
+/** How the records are related, by instance, while it is on its way to storage. Newer than what comes back from there. */
+const typed = new Map<string, string>();
 
 function render(): void {
   renderWaysIn(session.recordId);
@@ -27,8 +29,26 @@ function render(): void {
 function show(collection: Collection | null): void {
   // What was to be agreed to may no longer be what is selected.
   if (isCollecting()) closeReview();
-  setCollectionState({ collection });
+  const relationship = typed.get(instance);
+  setCollectionState({ collection: collection && relationship !== undefined ? { ...collection, relationship } : collection });
   render();
+}
+
+let saving = false;
+/** Saves at once, since the popup can close at any moment, but only the latest while a save is under way. It is on show already. */
+async function saveTyped(): Promise<void> {
+  if (saving) return;
+  saving = true;
+  for (let next = [...typed][0]; next; next = [...typed][0]) {
+    const [place, relationship] = next;
+    try {
+      await updateCollection(place, (latest) => (latest.records.length ? { ...latest, relationship } : latest));
+    } catch (error) {
+      if (instance === place) setStatus(messageOf(error), true);
+    }
+    if (typed.get(place) === relationship) typed.delete(place);
+  }
+  saving = false;
 }
 
 /** Shows the collection of the instance the user is on, and no other. Null while a page is loading and has not said. */
@@ -128,10 +148,11 @@ export function setUpCollection(given: { ready(): Promise<unknown>; back(): void
     const { collection } = collectionState();
     if (!collection) return;
     const relationship = about.value;
-    // Shown at once, since the user may go straight on to copy.
+    // Known at once, since the user may go straight on to copy. Only drawing it can wait.
     setCollectionState({ collection: { ...collection, relationship } });
-    render();
-    void change((latest) => (latest.records.length ? { ...latest, relationship } : latest));
+    renderSoon();
+    typed.set(instance, relationship);
+    void saveTyped();
   });
   $("collect").addEventListener("click", () => void addCurrent());
   for (const button of document.querySelectorAll(".open-collection")) button.addEventListener("click", () => void open(given.ready));
@@ -152,6 +173,7 @@ export function setUpCollection(given: { ready(): Promise<unknown>; back(): void
     const changed = instance && changes[collectionKey(instance)];
     if (!changed) return;
     const next = (changed.newValue as Collection | undefined) ?? null;
-    if (JSON.stringify(next) !== JSON.stringify(collectionState().collection)) show(next);
+    // Whoever saved it here shows it, and would only be interrupted.
+    if (next ? !isOwn(next) : collectionState().collection) show(next);
   });
 }

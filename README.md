@@ -261,6 +261,7 @@ The format and prompt stay as you left them, for every table. Presets do not cha
 **Timeline** writes the activity as one series of events, by day, in Markdown. In a [collection](#collecting-related-records) it puts the events of all the selected records in one order, and says which record each is from.
 
 - **Which events:** the activity you selected, so the [filters](#filtering-activity) apply. Use **Exclude automated entries** to leave out noise. In a collection, that is the activity as it was when you added each record. The dates in Opened (or else Created), Resolved and Closed are events too, if the form shows those fields and they are selected. No other fields are included.
+- **Without a readable date:** an entry goes next to its neighbour in the record, under that day. If the record has no date that can be read, or it is a date on the form, it is listed at the end.
 - **What they are called:** what ServiceNow calls them. Changes of assignment, priority and state are pointed out in the heading. The extension does not guess what a note is about.
 - **Elapsed time** since the previous event is given where both have a date and time that can be read in only one way. Otherwise the export and the summary above the buttons say so. It goes by the times as displayed, so it is an hour off across a clock change.
 - **Quiet periods** are marked if they last at least an hour and a twentieth of the whole time. They mean that the export holds nothing for that time. Something may still have happened, such as entries you filtered out or that have not loaded.

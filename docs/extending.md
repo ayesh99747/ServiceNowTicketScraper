@@ -39,6 +39,7 @@ Keep anything that belongs to one record in the session, which drops it when the
 Everything that shows an export or lets it out takes an `ExportSnapshot`: the preview, the summary, copying, the chats and what is remembered of it. It says which tab and record it is from, the redaction rules it was written under, and what the policies go by. It is never changed, only taken again.
 
 - Pass the snapshot on rather than reading the session again after waiting, since the user may be on another record by then. `isOnShow` in `export-controller.ts` tells whether they are.
+- While the user types, draw with `renderSoon`, but update the state at once. `exportNow` always draws first, so what is copied is never behind.
 - `takeRecord` and `takeCollection` change nothing and do not touch the window, so they can be tested without a browser.
 - Adding to a collection uses the snapshot's selection and rules but not its text, because a value must get the placeholder it has in the rest of the collection.
 - The background script compares `rules` with the organisation's rules of the moment before it opens a chat and again before it pastes.

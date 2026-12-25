@@ -1,6 +1,7 @@
 import { loadUncopyable } from "../../shared/policy/copy-policy.ts";
 import { includedFields } from "../../shared/export/export.ts";
 import { type LastExport, markOf, type Scope } from "../../shared/export/last-export.ts";
+import { REDRAW } from "../../shared/limits.ts";
 import { allPrompts, loadOutput, type OutputSettings, type Prompt, saveOutput, savePrompts } from "../../shared/export/prompts.ts";
 import { suggestFields, withPolicy } from "../../shared/privacy/redact.ts";
 import { renderActivity } from "../components/activity-panel.ts";
@@ -30,8 +31,16 @@ const wanted = (): Wanted => ({ format: output.format, prompt: allPrompts(savedP
 /** The record on screen as it would be exported now, whether or not that is what is on show. */
 export const takeCurrent = (): RecordExport | null => takeRecord(session, wanted());
 
+let drawing: ReturnType<typeof setTimeout> | undefined;
+/** For while the user types. Whatever uses the export draws it first, so it never has to wait for this. */
+export function renderSoon(): void {
+  clearTimeout(drawing);
+  drawing = setTimeout(renderOutput, REDRAW);
+}
+
 /** Writes the export again and brings everything that describes it up to date. */
 export function renderOutput(): void {
+  clearTimeout(drawing);
   if (isCollecting()) return renderCollected();
   collected = null;
   const taken = takeCurrent();

@@ -95,3 +95,17 @@ test("of a collection, one record that falls short is enough for all", async () 
   assert.deepEqual([recordId, tabId, rules, workNotes.length, facts.workNotes, facts.tables], [null, 7, "r1", 2, 2, ["incident", "problem"]]);
   assert.equal(take(2).remember(), null);
 });
+test("what it says it saves does not depend on what is chosen or on the prompt", async () => {
+  const session = await opened();
+  const long = "It fails again. ".repeat(200);
+  session.receive(record("1", long), on);
+  session.exportedAs(takeRecord(session, wanted())!.remember()!, "all");
+  session.receive(record("1", long, "Second"), on);
+  const saved = [];
+  for (const scope of ["all", "changes", "activity"] as const) {
+    session.scope = scope;
+    for (const prompt of ["", "Summarise this. ".repeat(100)]) saved.push(takeRecord(session, wanted({ prompt }))!.news);
+  }
+  assert.ok(saved[0]!.saved > 0);
+  for (const news of saved) assert.deepEqual(news, saved[0]);
+});

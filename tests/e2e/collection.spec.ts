@@ -318,3 +318,39 @@ test("becomes one timeline", async ({ extension }, info) => {
   expect(text.match(/BEGIN RECORD CONTENT/g)).toHaveLength(1);
   await info.attach("timeline-collection", { body: await popup.screenshot(), contentType: "image/png" });
 });
+
+test("what is typed is never replaced by what was typed before it", async ({ extension }) => {
+  await add(await visit(extension, "/incident.do", "INC0010001"), 1);
+  const popup = await visit(extension, "/problem.do", "PRB001");
+  await add(popup, 2);
+  await open(popup);
+  // Saving takes a while for a large collection.
+  const used = await popup.evaluate<{ wrong: string[]; saves: number }>(`(async () => {
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    const set = chrome.storage.session.set.bind(chrome.storage.session);
+    let saves = 0;
+    chrome.storage.session.set = async (items) => { saves++; await wait(100); await set(items); };
+    const about = document.querySelector("#collection-about");
+    const text = "All caused by it";
+    const wrong = [];
+    for (let i = 1; i <= text.length; i++) {
+      about.value = text.slice(0, i);
+      about.dispatchEvent(new Event("input"));
+      await wait(30);
+      document.querySelector("#copy").click();
+      await wait(0);
+      if (!window.copied.includes("Relationship: " + text.slice(0, i).trim() + " (in the words")) wrong.push(text.slice(0, i));
+    }
+    document.querySelector("#chats-confirm").click();
+    about.value = text + ".";
+    about.dispatchEvent(new Event("input"));
+    document.querySelector("[data-chat=claude]").click();
+    await wait(800);
+    return { wrong, saves };
+  })()`);
+  expect(used.wrong).toEqual([]);
+  expect(used.saves).toBeLessThan(12);
+  // Nor does saving it take away what the user is asked meanwhile.
+  expect(await popup.evaluate("document.querySelector('#review').open")).toBe(true);
+  expect(await popup.evaluate("chrome.storage.session.get().then(JSON.stringify)")).toContain('"relationship":"All caused by it."');
+});

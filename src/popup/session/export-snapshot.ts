@@ -10,7 +10,7 @@ import { type Changes, changesSince, type LastExport, remember, type Scope } fro
 import { renderMarkdown } from "../../shared/export/markdown.ts";
 import { renderText } from "../../shared/export/plain-text.ts";
 import { type Redacted, withPolicy } from "../../shared/privacy/redact.ts";
-import { buildTimeline, forTimeline, renderTimeline, timeProblem } from "../../shared/export/timeline.ts";
+import { buildTimeline, forTimeline, renderTimeline, type Timeline, timeProblem } from "../../shared/export/timeline.ts";
 import { estimateTokens } from "../../shared/export/tokens.ts";
 import type { ActivityEntry } from "../../shared/types.ts";
 import { type ExportSummary, summarize, summarizeChanges, summarizeCollection } from "./export-summary.ts";
@@ -93,8 +93,8 @@ export function describeLast({ at, to }: LastExport): string {
 }
 
 /** For a timeline, with what keeps it from telling the time. */
-function withTimes(summary: ExportSummary, docs: Parameters<typeof buildTimeline>[0], { format, now }: Wanted): ExportSummary {
-  const problem = format === "timeline" ? timeProblem(buildTimeline(docs, now)) : null;
+function withTimes(summary: ExportSummary, timeline: Timeline | null): ExportSummary {
+  const problem = timeline && timeProblem(timeline);
   return problem ? { ...summary, checks: [{ text: problem, isFine: false }, ...summary.checks] } : summary;
 }
 const workNotesIn = (docs: Pick<ExportDocument, "entries">[]) => docs.flatMap(({ entries }) => entries.filter(({ kind }) => kind === "work_note"));
@@ -116,28 +116,33 @@ export function takeRecord(session: RecordSession, wanted: Wanted): RecordExport
   const changes = scope === "all" || !last ? null : changesSince(last, scope, record, prefs);
   const shape = (doc: ExportDocument) => (isTimeline ? forTimeline(doc) : doc);
   const build = (replaced: number, only: Changes | null = changes) => shape(buildExport(redacted.record, prefs, { now, changes: only, boundary, selection, lookalikes: redacted.lookalikes, redacted: enabled ? replaced : null }));
-  const render = RENDERERS[format];
-  // The count goes into the export, and is only known once it has been written.
   const draft = build(0);
-  const findings = redacted.findings.length ? findingsIn(render(draft), draft, redacted.findings) : [];
+  // Depends on nothing that is only known later.
+  const timeline = isTimeline ? buildTimeline([draft], now) : null;
+  const render = timeline ? (of: ExportDocument, task?: string) => renderTimeline(of, task, timeline) : RENDERERS[format];
+  // Writing takes the longest for a large record, so what can be used again is.
+  let written: string | undefined;
+  const writeDraft = () => (written ??= render(draft));
+  // The count goes into the export, and is only known once it has been written.
+  const findings = redacted.findings.length ? findingsIn(writeDraft(), draft, redacted.findings) : [];
   const replaced = findings.filter(({ finding }) => !finding.kept).length;
   const doc = replaced ? build(replaced) : draft;
-  const text = render(doc, prompt);
+  const text = doc === draft && !prompt.trim() ? writeDraft() : render(doc, prompt);
   const tokens = estimateTokens(text);
   const looksForAll = Object.values(kinds).every(Boolean);
   const redaction = enabled ? { replaced, leftIn: findings.length - replaced, looksForAll } : null;
   const workNotes = workNotesIn([doc]);
   let news: News | null = null;
   if (last) {
-    const delta = build(0, scope === "changes" ? changes : changesSince(last, "changes", record, prefs));
-    news = { lines: summarizeChanges(delta), saved: estimateTokens(render(build(0, null))) - estimateTokens(render(delta)) };
+    const delta = scope === "changes" ? draft : build(0, changesSince(last, "changes", record, prefs));
+    news = { lines: summarizeChanges(delta), saved: estimateTokens(changes ? render(build(0, null)) : writeDraft()) - estimateTokens(delta === draft ? writeDraft() : render(delta)) };
   }
   return Object.freeze({
     text, format, tokens, takenAt: now, tabId, recordId, scope, workNotes, doc, redacted, redaction, findings, selection, last, news,
     rules: policy.rules,
     mayCopy: mayCopyAll([record.table], wanted),
     facts: { tables: [record.table], redacted: enabled && looksForAll, privacy: prefs.privacy, workNotes: workNotes.length },
-    summary: withTimes(summarize({ doc, record: redacted.record, redaction, tokens }), [doc], wanted),
+    summary: withTimes(summarize({ doc, record: redacted.record, redaction, tokens }), timeline),
     // The chat it opens is always a new one, even with the same company.
     warning: changes && last ? `This opens a new conversation, which does not have the earlier export (${describeLast(last)}). To go on in the one that has it, copy this and paste it there` : null,
     // Later, because it goes through the whole record, and most exports are only looked at.
@@ -149,10 +154,11 @@ export function takeRecord(session: RecordSession, wanted: Wanted): RecordExport
 export function takeCollection(records: Collected[], collection: Pick<Collection, "relationship" | "primary">, { rules, tabId }: { rules: string; tabId: number | null }, wanted: Wanted): ExportSnapshot | null {
   if (!records.length) return null;
   const { format, prompt, now } = wanted;
-  const text = renderCollection(records, format, { now, boundary }, prompt, collection);
-  const tokens = estimateTokens(text);
   const written = format === "timeline" ? records.map((record) => ({ ...record, doc: forTimeline(record.doc) })) : records;
   const docs = written.map(({ doc }) => doc as unknown as ExportDocument);
+  const timeline = format === "timeline" ? buildTimeline(docs, now) : null;
+  const text = renderCollection(records, format, { now, boundary }, prompt, collection, timeline ?? undefined);
+  const tokens = estimateTokens(text);
   const workNotes = workNotesIn(docs);
   const tables = records.map(({ doc }) => doc.table);
   return Object.freeze({
@@ -160,7 +166,7 @@ export function takeCollection(records: Collected[], collection: Pick<Collection
     mayCopy: mayCopyAll(tables, wanted),
     // One record that falls short of what is required is enough for all of them to.
     facts: { tables, redacted: records.every(({ redaction }) => redaction?.looksForAll), privacy: records.every(({ doc }) => doc.privacy), workNotes: workNotes.length },
-    summary: withTimes(summarizeCollection(written, tokens), docs, wanted),
+    summary: withTimes(summarizeCollection(written, tokens), timeline),
     warning: null,
     // It is not the last export of any one record, which would then seem to have been exported in full.
     remember: () => null,

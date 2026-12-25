@@ -6,7 +6,7 @@ import { jsonOf, stringify, VERSION } from "../export/json.ts";
 import { COLLECTION } from "../limits.ts";
 import { markOf } from "../export/last-export.ts";
 import { escapeInline, renderMarkdown } from "../export/markdown.ts";
-import { renderTimelines } from "../export/timeline.ts";
+import { renderTimelines, type Timeline } from "../export/timeline.ts";
 import { renderText } from "../export/plain-text.ts";
 import type { TablePreferences } from "../preferences.ts";
 import type { Ledger, Redacted } from "../privacy/redact.ts";
@@ -27,6 +27,8 @@ export interface Collection extends Ledger {
   primary?: string | null;
   /** How they are related, in the user's words. */
   relationship?: string;
+  /** Another one each time it is saved. */
+  version?: string;
 }
 export interface Collected {
   /** Tells the record apart from the others. A fingerprint, since a private one must not be named. */
@@ -95,7 +97,7 @@ const RELATION = "Collected one by one by the user. That they are together does 
 const AGE = "Each record is as it was at its own export time, so one may have changed since";
 
 /** All of them as one text. Each is written as it would be alone, so that it keeps its own markers and warnings. */
-export function renderCollection(records: Collected[], format: ExportFormat, { now, boundary }: { now: Date; boundary: string }, prompt = "", { relationship = "", primary = null }: Pick<Collection, "relationship" | "primary"> = {}): string {
+export function renderCollection(records: Collected[], format: ExportFormat, { now, boundary }: { now: Date; boundary: string }, prompt = "", { relationship = "", primary = null }: Pick<Collection, "relationship" | "primary"> = {}, timeline?: Timeline): string {
   const docs = records.map(({ doc }, i): ExportDocument => ({ ...doc, title: singleLine(`Record ${i + 1} of ${records.length}: ${doc.title}`), exportedAt: new Date(doc.exportedAt), since: null, boundary }));
   const task = prompt.trim();
   const said = singleLine(relationship);
@@ -114,7 +116,7 @@ export function renderCollection(records: Collected[], format: ExportFormat, { n
     });
   }
   const facts = [["Records", String(docs.length)], ["Relationship", related], ...(first ? [["Primary record", `Record ${first}, which the user marked as the main one`]] : []), ["Exported", utc(now)], ["Age", AGE], ["Redaction", redacted ? `${redaction}. ${placeholders}` : redaction]];
-  if (format === "timeline") return renderTimelines(docs, { now, prompt: task, facts: facts.map(([label, value]) => [label!, value!]) });
+  if (format === "timeline") return renderTimelines(docs, { now, prompt: task, facts: facts.map(([label, value]) => [label!, value!]), timeline });
   if (format === "text") {
     return [...(task ? [`TASK\n${task}\n`] : []), `RECORD COLLECTION\n=================\n\n${facts.map((fact) => fact.join(": ")).join("\n")}\n`, ...docs.map((doc) => renderText(doc))].join("\n");
   }
@@ -125,15 +127,21 @@ const PREFIX = "collection:";
 export const collectionKey = (instance: string) => PREFIX + instance;
 export const loadCollection = async (instance: string) => (await read<Record<string, Collection>>("session", collectionKey(instance)))[collectionKey(instance)] ?? null;
 
+/** The versions this window saved. */
+const own = new Set<string>();
+/** Whether this window saved it like this, and so knows of it already. */
+export const isOwn = ({ version }: Collection) => !!version && own.has(version);
+
 /** Reads, changes and writes in one go, because another window may be adding to it too. Null when nothing is left in it. */
 export function updateCollection(instance: string, change: (collection: Collection) => Collection): Promise<Collection | null> {
   return navigator.locks.request("collection", async () => {
-    const next = change((await loadCollection(instance)) ?? newCollection());
+    const next = { ...change((await loadCollection(instance)) ?? newCollection()), version: crypto.randomUUID() };
     if (!next.records.length) {
       await remove("session", collectionKey(instance));
       return null;
     }
     if (JSON.stringify(next).length > COLLECTION.size) throw new StorageError("The collection is full. Remove records, or add this one with less of its activity.");
+    own.add(next.version); // First, since the news can come before the answer.
     await write("session", { [collectionKey(instance)]: next });
     return next;
   });

@@ -1,5 +1,5 @@
 import { changesField, type Watched } from "../activity/activity-filter.ts";
-import { hasClock, readDates, readDatesTogether } from "../activity/chronology.ts";
+import { hasClock, readDatesTogether } from "../activity/chronology.ts";
 import { beginMarker, describeExport, endMarker, entryHeading, type ExportDocument, singleLine, UNTRUSTED_NOTICE, utc } from "./export.ts";
 import { TIMELINE } from "../limits.ts";
 import { escapeInline, inline, quote } from "./markdown.ts";
@@ -15,6 +15,8 @@ import type { ActivityEntry } from "../types.ts";
 export interface TimelineEvent {
   /** As a clock on the wall shows it, or null if it cannot be read. */
   time: number | null;
+  /** Where it was put: at its time, or at that of its neighbour in the record. Null if there is no telling. */
+  at: number | null;
   /** The time of day is known too. */
   isExact: boolean;
   /** As displayed. */
@@ -32,7 +34,7 @@ export interface TimelineEvent {
 }
 export interface Timeline {
   events: TimelineEvent[];
-  /** Of records without any date that can be read, so there is no telling where they belong. */
+  /** Entries of records without any date that can be read, and dates on the form that cannot be, so there is no telling where they belong. */
   unplaced: TimelineEvent[];
   /** How long a quiet period is at least. */
   quiet: number;
@@ -64,11 +66,23 @@ export function buildTimeline(docs: Doc[], now: Date): Timeline {
   const lists = docs.map(({ entries }) => entries.map(({ timestamp }) => timestamp));
   // One user sees all dates in one format, so one record can settle how to read another's.
   const together = readDatesTogether([...lists, ...milestones.map(({ field }) => [field.value])], now);
-  const times = together ?? lists.map((list) => readDates(list, now) ?? list.map(() => null));
+  const readRecord = (list: string[], record: number): (number | null)[][] => {
+    const own = milestones.filter((milestone) => milestone.record === record).map(({ field }) => [field.value]);
+    const unknown = (of: string[][]) => of.map((dates) => dates.map(() => null));
+    return readDatesTogether([list, ...own], now) ?? [...(readDatesTogether([list], now) ?? unknown([list])), ...(readDatesTogether(own, now) ?? unknown(own))];
+  };
+  // If they do not agree, each still counts for itself. The milestones are in the order of their records.
+  const each = together ? null : lists.map(readRecord);
+  const times = together ?? each!.map(([list]) => list!);
+  const milestoneTimes = together?.slice(docs.length) ?? each!.flatMap(([, ...own]) => own);
 
   const changed: Timeline["changed"] = { assignment: 0, priority: 0, state: 0 };
   const unplaced: TimelineEvent[] = [];
-  const placed: { event: TimelineEvent; at: number; rank: number }[] = [];
+  const placed: { event: TimelineEvent & { at: number }; rank: number }[] = [];
+  const place = (event: TimelineEvent, rank: number) => {
+    if (event.at === null) unplaced.push(event);
+    else placed.push({ event: { ...event, at: event.at }, rank });
+  };
   const base = { after: null, isAfterQuiet: false };
   docs.forEach(({ entries, watched }, record) => {
     const own = times[record]!;
@@ -80,20 +94,18 @@ export function buildTimeline(docs: Doc[], now: Date): Timeline {
       const said = aspects.map((aspect) => CHANGED[aspect]);
       const title = (entry.kind === "field_change" && said.length ? said : [heading, ...said]).join(", ");
       const time = own[i] ?? null;
-      const event = { ...base, time, isExact: time !== null && hasClock(entry.timestamp), timestamp: entry.timestamp, title, author, record, entry };
+      if (at !== null) at = Math.max(at, time ?? at);
+      const event = { ...base, time, at, isExact: time !== null && hasClock(entry.timestamp), timestamp: entry.timestamp, title, author, record, entry };
       // The page is in order, so one without a date belongs right after the one before it.
-      if (at === null) unplaced.push(event);
-      else placed.push({ event, at: (at = Math.max(at, time ?? at)), rank: 0 });
+      place(event, 0);
     });
   });
-  if (together) {
-    milestones.forEach(({ field, record }, i) => {
-      const time = together[docs.length + i]![0]!;
-      if (time !== null) placed.push({ event: { ...base, time, isExact: hasClock(field.value), timestamp: field.value, title: singleLine(field.label), author: "", record, entry: null }, at: time, rank: START.includes(field.name) ? -1 : 1 });
-    });
-  }
+  milestones.forEach(({ field, record }, i) => {
+    const time = milestoneTimes[i]![0]!;
+    place({ ...base, time, at: time, isExact: time !== null && hasClock(field.value), timestamp: field.value, title: singleLine(field.label), author: "", record, entry: null }, START.includes(field.name) ? -1 : 1);
+  });
 
-  const events = placed.toSorted((a, b) => a.at - b.at || a.rank - b.rank).map(({ event }) => event);
+  const events = placed.toSorted((a, b) => a.event.at - b.event.at || a.rank - b.rank).map(({ event }) => event);
   const exact = events.filter(({ isExact }) => isExact).map(({ time }) => time!);
   const span = exact.length > 1 ? { from: exact[0]!, to: exact.at(-1)! } : null;
   const quiet = Math.max(TIMELINE.quiet, span ? (span.to - span.from) * TIMELINE.quietShare : 0);
@@ -150,8 +162,8 @@ function renderEvents({ events, unplaced }: Timeline, nameOf: ((record: number) 
   };
   let day = "";
   const blocks = events.flatMap((event) => {
-    const { time, isExact, timestamp, after, isAfterQuiet } = event;
-    const next = time === null ? day : dayOf(time);
+    const { time, at, isExact, timestamp, after, isAfterQuiet } = event;
+    const next = dayOf(time ?? at!);
     const heading = next !== day ? [`## ${next}`] : [];
     day = next;
     const when = time === null ? timestamp || "Unknown time" : isExact ? clockOf(time) : "Time not shown";
@@ -187,16 +199,16 @@ function write(timeline: Timeline, { title, prompt, facts, doc, warnings }: Fram
 /** A timeline says nothing of the fields, so neither does what describes it. */
 const factsOf = (doc: ExportDocument) => describeExport(doc).filter(([label]) => label !== "Fields included");
 
-export const renderTimeline = (doc: ExportDocument, prompt = ""): string =>
-  write(buildTimeline([doc], doc.exportedAt), { title: `${doc.title} timeline`, prompt, doc, facts: factsOf(doc), warnings: doc.warnings }, null);
+export const renderTimeline = (doc: ExportDocument, prompt = "", timeline = buildTimeline([doc], doc.exportedAt)): string =>
+  write(timeline, { title: `${doc.title} timeline`, prompt, doc, facts: factsOf(doc), warnings: doc.warnings }, null);
 
 /** The records as one timeline. `facts` are those about all of them. */
-export function renderTimelines(docs: ExportDocument[], { now, prompt, facts }: { now: Date; prompt: string; facts: [string, string][] }): string {
+export function renderTimelines(docs: ExportDocument[], { now, prompt, facts, timeline = buildTimeline(docs, now) }: { now: Date; prompt: string; facts: [string, string][]; timeline?: Timeline | undefined }): string {
   const about = docs.map((doc): [string, string] => {
     const own = new Map(factsOf(doc));
     return [doc.title, [`exported ${utc(doc.exportedAt)}`, ...["Activity included", "Activity filter", "Completeness"].flatMap((label) => (own.has(label) ? [`${label.toLowerCase()} ${own.get(label)}`] : []))].join("; ")];
   });
   const warnings = docs.flatMap(({ title, warnings: own }) => own.map((warning) => `${title}: ${warning}`));
   const zone = factsOf(docs[0]!).filter(([label]) => label === "Times in the record");
-  return write(buildTimeline(docs, now), { title: "Timeline of collected records", prompt, doc: docs[0]!, facts: [...facts, ...about, ...zone], warnings }, (record) => docs[record]!.title);
+  return write(timeline, { title: "Timeline of collected records", prompt, doc: docs[0]!, facts: [...facts, ...about, ...zone], warnings }, (record) => docs[record]!.title);
 }

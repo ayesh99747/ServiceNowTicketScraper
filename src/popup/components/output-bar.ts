@@ -65,6 +65,10 @@ export function setUpOutput(actions: OutputActions): void {
   const name = $<HTMLInputElement>("prompt-name");
   const text = $<HTMLTextAreaElement>("prompt-text");
   name.maxLength = SAVED.nameLength;
+  // Not a `maxLength`, which would cut off the end of a pasted prompt without a word.
+  text.addEventListener("input", () => {
+    $("prompt-problem").textContent = (text.value.trim() && textProblem(text.value)) || "";
+  });
 
   $("format").addEventListener("change", (event) => actions.change({ format: (event.target as HTMLSelectElement).value as ExportFormat }));
   $("prompt").addEventListener("change", (event) => {
