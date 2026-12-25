@@ -1,7 +1,7 @@
 import { loadChats, setUpChats } from "./chat-bar.ts";
 import { closeReview } from "./chat-review.ts";
 import { $ } from "./dom.ts";
-import { copyExport, exportNow, loadOutputSettings, setUpExport } from "./export-controller.ts";
+import { changeOutput, copyExport, exportNow, loadOutputSettings, setUpExport, showExport } from "./export-controller.ts";
 import { setUpLoading, showPageStatus } from "./load-panel.ts";
 import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
 import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
@@ -131,6 +131,8 @@ setUpChats({
     return text === null || !watched ? null : { text, tabId: watched.tabId };
   },
   turnOn: turnOnRequired,
+  askFirst: (confirmChat) => changeOutput({ confirmChat }),
+  showExport,
 });
 let sharedReady = readSharedSettings();
 $("try-again").addEventListener("click", () => retry?.());

@@ -55,6 +55,8 @@ export const isBuiltIn = (id: string) => BUILT_IN.some((prompt) => prompt.id ===
 export interface OutputSettings {
   format: ExportFormat;
   promptId: string | null;
+  /** Shows a summary of the export and asks before it goes to a chat. */
+  confirmChat: boolean;
 }
 const FORMATS: ExportFormat[] = ["markdown", "text", "json"];
 const OUTPUT_KEY = "output";
@@ -79,7 +81,7 @@ export async function loadOutput(): Promise<{ settings: OutputSettings; saved: P
   const stored = await read<Record<string, unknown>>("local", [OUTPUT_KEY, PROMPTS_KEY]);
   const output = stored[OUTPUT_KEY] as Partial<OutputSettings> | undefined;
   return {
-    settings: { format: FORMATS.find((format) => format === output?.format) ?? "markdown", promptId: output?.promptId ?? null },
+    settings: { format: FORMATS.find((format) => format === output?.format) ?? "markdown", promptId: output?.promptId ?? null, confirmChat: output?.confirmChat === true },
     saved: [...(await loadManaged()), ...((stored[PROMPTS_KEY] as Prompt[] | undefined) ?? [])],
   };
 }

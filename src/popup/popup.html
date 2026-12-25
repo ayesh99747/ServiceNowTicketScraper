@@ -199,7 +199,7 @@
       </div>
 
       <div class="bottom">
-        <div id="chats" role="group" aria-labelledby="chats-label"><span id="chats-label" class="muted">Open in</span><p id="chats-reason" hidden><span id="chats-reason-text" role="status"></span> <button type="button" id="chats-turn-on" class="link">Turn on</button></p></div>
+        <div id="chats" role="group" aria-labelledby="chats-label"><span id="chats-label" class="muted">Open in</span><p id="chats-reason" hidden><span id="chats-reason-text" role="status"></span> <button type="button" id="chats-turn-on" class="link">Turn on</button></p><label id="chats-confirm-row"><input type="checkbox" id="chats-confirm" /><span>Ask before opening</span></label></div>
         <p id="copy-reason" role="status" hidden>Your organisation does not allow records of this table to be copied.</p>
         <footer>
           <span id="field-count"></span>
@@ -212,13 +212,16 @@
     <dialog id="review" aria-labelledby="review-title">
       <form id="review-form">
         <h1 id="review-title"></h1>
-        <ul id="review-lines"></ul>
+        <p id="review-record"></p>
+        <ul id="review-counts" aria-label="What it holds"></ul>
+        <ul id="review-checks" aria-label="Checks"></ul>
         <div id="review-notes">
           <div id="review-texts" tabindex="0" role="group" aria-label="Internal work notes"></div>
           <label><input type="checkbox" id="review-read" /><span id="review-read-label"></span></label>
         </div>
+        <p id="review-size"></p>
         <p class="muted">Once pasted, the text is on that company's page. You still send it yourself.</p>
-        <div class="row"><button type="button" id="review-cancel">Cancel</button><button id="review-agree" class="primary"></button></div>
+        <div class="row"><button type="button" id="review-read-export">Review export</button><button id="review-agree" class="primary"></button></div>
       </form>
     </dialog>
     <script src="popup.js"></script>

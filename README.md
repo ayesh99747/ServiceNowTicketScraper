@@ -36,6 +36,7 @@ The popup updates while it is open if the page is still loading. Chrome closes i
 **ChatGPT**, **Claude**, **Gemini** and **Microsoft Copilot** each open a new tab and paste exactly what the preview shows, with the prompt you picked and in the format you picked. Nothing is sent: read it through, then send it yourself.
 
 - **Access** to the four sites comes with the extension, so the buttons work without asking. You can limit it under **Site access** on the extension's page in `chrome://extensions`. Chrome then asks when you click a button, and if you refuse, the record is copied to your clipboard instead.
+- **Ask before opening** shows a summary first: how many fields, comments, internal work notes and attachment names the export holds, what redaction replaced or left in, anything that is missing, and the estimated size. **Review export** takes you to the preview instead. It is off until you tick it, then applies to every table, and your organisation can require it.
 - **Your organisation** can choose which of the four are offered, and set [rules](#rules-for-ai-chats) such as redaction being on.
 - **If you need to sign in**, do so in that tab. The record is pasted once the chat box appears, for up to two minutes. A note on the page says so, with a button to stop it.
 - **It only goes in the chat box** of the new chat it opened, and only if that is empty. If the site has changed, does not take the paste, has restored a draft you never sent, or you have moved on to another page, nothing is pasted and a note tells you.
@@ -180,7 +181,7 @@ To require redaction, add `"enforced": true`. It is then on for everything it lo
 | `blockedTables` | Tables whose records cannot be opened in a chat. `*` stands for anything |
 | `requireRedaction` | The buttons work only with redaction on for everything it looks for. Users can turn it on with one click. They can still leave in a value they reviewed, unless `redaction` is `enforced` |
 | `requirePrivacyMode` | The buttons work only with Privacy mode on |
-| `confirmBeforePaste` | Shows what is about to be pasted, and asks each time |
+| `confirmBeforePaste` | Keeps **Ask before opening** on, so the summary is shown each time |
 | `reviewWorkNotes` | When internal work notes are included, shows them and asks the user to tick that they were checked |
 | `allowClipboardFallback` | With `false`, a chat button no longer copies the record as well. If pasting fails, the user has to try again |
 
@@ -301,7 +302,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | `scripting` | Run the reader in that tab and its frames |
 | `alarms` | Delete a record that is waiting for you to allow a chat site, after one minute |
 | `sidePanel` | Stay open beside the page when you pin it |
-| `storage` | Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, prompts you write, whether you have closed the privacy note, and your redaction settings: suggested fields, ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values |
+| `storage` | Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, whether to ask before opening a chat, prompts you write, whether you have closed the privacy note, and your redaction settings: suggested fields, ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values |
 
 It asks for no access to your ServiceNow address, so it works on any instance. The only sites it has standing access to are the four LLMs, where it does nothing but paste when you click a button. On its way there the record is held in memory, and is never saved to disk. It is there until it is pasted or given up on, at most two minutes, or one minute while Chrome is waiting for you to allow a site.
 

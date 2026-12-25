@@ -12,6 +12,7 @@ import type { RecordSnapshot } from "../shared/types.ts";
 import { renderActivity } from "./activity-panel.ts";
 import { renderChats } from "./chat-bar.ts";
 import { $ } from "./dom.ts";
+import { summarize } from "./export-summary.ts";
 import { renderNotice } from "./load-panel.ts";
 import { setUpOutput, showOutputSettings } from "./output-bar.ts";
 import { renderIntro } from "./privacy-intro.ts";
@@ -21,13 +22,11 @@ import { findingsIn, showFindings, showPreview, showSuggestions, showWholePrevie
 
 /** Writes the export, shows it and copies it. The format and prompt are the same for all records. */
 
-let output: OutputSettings = { format: "markdown", promptId: null };
+let output: OutputSettings = { format: "markdown", promptId: null, confirmChat: false };
 let savedPrompts: Prompt[] = [];
 let uncopyable: string[] = [];
 const boundary = crypto.randomUUID().slice(0, 8);
 const RENDERERS: Record<ExportFormat, typeof renderMarkdown> = { markdown: renderMarkdown, text: renderText, json: renderJson };
-
-const counted = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** Writes the export again and brings everything that describes it up to date. */
 export function renderOutput(): void {
@@ -53,23 +52,20 @@ export function renderOutput(): void {
   const chosen = includedFields(record, prefs).length;
   const entries = selection.chosen.size;
   const workNotes = includedEntries(redacted.record, prefs, selection).filter(({ kind }) => kind === "work_note");
-  const files = draft.attachments.length;
+  const looksForAll = Object.values(kinds).every(Boolean);
+  const tokens = estimateTokens(exported);
   const mayCopy = isCopyable(record.table, uncopyable);
   $<HTMLButtonElement>("copy").disabled = !mayCopy;
   $("copy-reason").hidden = mayCopy;
   renderChats({
     mayCopy,
-    facts: { table: record.table, redacted: enabled && Object.values(kinds).every(Boolean), privacy: prefs.privacy, workNotes: workNotes.length },
-    lines: [
-      `${counted(draft.fields.length, "field")} and ${counted(entries, "activity entry", "activity entries")}, of which ${counted(workNotes.length, "internal work note")}`,
-      ...(files ? [counted(files, "attachment name")] : []),
-      enabled ? `Redaction on: ${counted(replaced, "value")} replaced${findings.length > replaced ? `, ${findings.length - replaced} left in` : ""}` : "Redaction off",
-      `Privacy mode ${prefs.privacy ? "on" : "off"}`,
-    ],
+    facts: { table: record.table, redacted: enabled && looksForAll, privacy: prefs.privacy, workNotes: workNotes.length },
+    askFirst: output.confirmChat,
+    summary: summarize({ doc: draft, record: redacted.record, redaction: enabled ? { replaced, leftIn: findings.length - replaced, looksForAll } : null, tokens }),
     workNotes,
   });
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
-  $("size").textContent = `${exported.length.toLocaleString()} characters, ~${estimateTokens(exported).toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
+  $("size").textContent = `${exported.length.toLocaleString()} characters, ~${tokens.toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
   setStatus("");
   renderNotice(record, prefs);
   renderPrivacy(chosen, record, prefs, selection);
@@ -125,7 +121,15 @@ export async function loadOutputSettings(): Promise<void> {
   showOutputSettings({ settings, saved });
 }
 
-function changeOutput(settings: Partial<OutputSettings>): void {
+/** Brings the whole export into view, to be read before it goes anywhere. */
+export function showExport(): void {
+  showWholePreview();
+  renderOutput();
+  $("preview").scrollIntoView({ block: "nearest" });
+  $("preview").focus();
+}
+
+export function changeOutput(settings: Partial<OutputSettings>): void {
   output = { ...output, ...settings };
   const chosen = output;
   keepSaved("output", () => saveOutput(chosen));

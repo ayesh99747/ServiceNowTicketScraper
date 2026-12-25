@@ -39,6 +39,8 @@ header { align-items: baseline; }
 #chats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line); }
 #chats [data-chat] { display: flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
 #chats-reason { order: 1; flex: 1 1 100%; margin: 0; }
+#chats-confirm-row { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+#chats-confirm { margin: 0; accent-color: var(--accent); }
 #chats [data-chat]:disabled { opacity: 0.5; cursor: default; }
 #chats [data-chat]:hover:enabled { border-color: var(--accent); background: var(--panel); }
 #chats img { width: 16px; height: 16px; }
@@ -47,15 +49,21 @@ header { align-items: baseline; }
 
 #review { width: min(460px, calc(100vw - 28px)); max-height: calc(100vh - 28px); padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
 #review::backdrop { background: #0008; }
-#review ul { margin: 8px 0; padding-left: 18px; }
+#review-record { font-weight: 550; overflow-wrap: anywhere; }
+#review ul { margin: 10px 0; padding: 0; list-style: none; }
+#review-counts { font-variant-numeric: tabular-nums; }
+#review-counts b { display: inline-block; min-width: 3ch; margin-right: 4px; text-align: right; }
+#review-checks span { display: inline-block; width: 1.5em; color: var(--accent); }
+#review-checks .warn, #review-checks .warn span { color: var(--warn-text); }
 #review p { margin: 8px 0; }
 #review-texts { max-height: 34vh; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: auto; }
 #review-texts p { margin: 2px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #review-texts article { padding-top: 6px; }
 #review label { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 #review input { flex: none; margin: 0; accent-color: var(--accent); }
-#review .row { display: flex; justify-content: flex-end; gap: 10px; }
-#review-cancel { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
+#review .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+#review .row button { white-space: nowrap; }
+#review-read-export { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
 #copy-reason { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); }
 footer { border-top: 1px solid var(--line); }
 #status { margin-left: auto; color: var(--accent); font-weight: 550; }

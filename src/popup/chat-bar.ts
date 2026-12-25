@@ -3,6 +3,7 @@ import { type CancelChatMessage, type Chat, type ChatEndedMessage, type ChatOutc
 import type { ActivityEntry } from "../shared/types.ts";
 import { askForReview, setUpReview } from "./chat-review.ts";
 import { $ } from "./dom.ts";
+import type { ExportSummary } from "./export-summary.ts";
 import { setStatus, showProblem } from "./problems.ts";
 
 /** What went wrong, for the outcomes that are neither a success nor the user's own doing. */
@@ -15,12 +16,13 @@ const FAILURES: Partial<Record<ChatOutcome, (name: string) => string>> = {
 };
 
 /** An export as it stands, by what matters to a chat. */
-export interface ExportSummary {
+export interface ChatExport {
   facts: Omit<PasteFacts, "reviewed">;
   /** Whether this record may be copied at all. */
   mayCopy: boolean;
-  /** For the user, one line each. */
-  lines: string[];
+  /** The user wants to be asked, whatever the organisation requires. */
+  askFirst: boolean;
+  summary: ExportSummary;
   workNotes: ActivityEntry[];
 }
 interface Ready {
@@ -29,7 +31,8 @@ interface Ready {
 }
 
 let policy: AiPolicy | null = null;
-let summary: ExportSummary | null = null;
+let showExport = () => {};
+let latest: ChatExport | null = null;
 
 /** Those from here that have not ended, to know which news is about them. */
 const requests = new Map<string, { name: string; fail: (reason: string) => void }>();
@@ -42,10 +45,16 @@ export interface ChatActions {
   getReady(): Ready | null;
   /** Turns on what the organisation requires. */
   turnOn(required: { redaction: boolean; privacy: boolean }): void;
+  /** Whether to ask before every chat from now on. */
+  askFirst(on: boolean): void;
+  /** Takes the user to the preview. */
+  showExport(): void;
 }
 
-export function setUpChats({ getReady, turnOn }: ChatActions): void {
+export function setUpChats({ getReady, turnOn, askFirst, showExport: show }: ChatActions): void {
+  showExport = show;
   setUpReview();
+  $<HTMLInputElement>("chats-confirm").addEventListener("change", (event) => askFirst((event.target as HTMLInputElement).checked));
   chrome.runtime.onMessage.addListener(({ type, id, outcome }: ChatEndedMessage) => {
     const request = type === "chat-ended" && requests.get(id);
     if (!request) return;
@@ -55,9 +64,9 @@ export function setUpChats({ getReady, turnOn }: ChatActions): void {
     const failure = FAILURES[outcome]?.(request.name);
     if (failure) showProblem(`chat:${request.name}`, failure);
   });
-  $("chats").append(...CHATS.map((chat) => chatButton(chat, () => choose(chat, getReady()))));
+  $("chats-label").after(...CHATS.map((chat) => chatButton(chat, () => choose(chat, getReady()))));
   $("chats-turn-on").addEventListener("click", () => {
-    if (policy && summary) turnOn(obstacles(policy, { ...summary.facts, reviewed: false }));
+    if (policy && latest) turnOn(obstacles(policy, { ...latest.facts, reviewed: false }));
     $("chats").querySelector<HTMLElement>("[data-chat]:not([hidden])")?.focus(); // The button is gone.
   });
 }
@@ -68,8 +77,8 @@ export async function loadChats(): Promise<void> {
 }
 
 /** Offers the chats the organisation allows for this export, or says what it requires first. */
-export function renderChats(next: ExportSummary): void {
-  summary = next;
+export function renderChats(next: ChatExport): void {
+  latest = next;
   if (!policy) return;
   const { chats } = policy;
   const { table, redaction, privacy } = obstacles(policy, { ...next.facts, reviewed: true });
@@ -84,17 +93,23 @@ export function renderChats(next: ExportSummary): void {
   $("chats-reason").hidden = !reason;
   if ($("chats-reason-text").textContent !== reason) $("chats-reason-text").textContent = reason;
   $("chats-turn-on").hidden = table;
+  const confirm = $<HTMLInputElement>("chats-confirm");
+  // What the user chose is kept for when it is no longer required.
+  confirm.checked = policy.confirmBeforePaste || next.askFirst;
+  confirm.disabled = policy.confirmBeforePaste;
+  $("chats-confirm-row").hidden = table;
+  $("chats-confirm-row").title = policy.confirmBeforePaste ? "Required by your organisation" : "Shows what the export holds, and asks, before it opens a chat";
 }
 
 function choose(chat: Chat, ready: Ready | null): void {
-  if (!ready || !policy || !summary) return;
-  const { facts, lines, workNotes, mayCopy } = summary;
+  if (!ready || !policy || !latest) return;
+  const { facts, summary, workNotes, mayCopy, askFirst } = latest;
   const { review, ...rest } = obstacles(policy, { ...facts, reviewed: false });
   if (!isClear({ ...rest, review: false })) return; // Checked again, because bringing it up to date may have changed it.
   const go = (reviewed: boolean) => void open(chat, ready, { ...facts, reviewed }, mayCopy && policy!.clipboard);
-  if (!review) return go(false);
+  if (!review && !askFirst) return go(false);
   // Pastes the text as it was reviewed, even if more of the record loads meanwhile.
-  askForReview({ chat: chat.name, lines, workNotes: policy.reviewWorkNotes ? workNotes : [], onAgree: () => go(true) });
+  askForReview({ chat: chat.name, summary, workNotes: policy.reviewWorkNotes ? workNotes : [], onAgree: () => go(true), onRead: showExport });
 }
 
 function chatButton({ id, name }: Chat, onClick: () => void): HTMLButtonElement {

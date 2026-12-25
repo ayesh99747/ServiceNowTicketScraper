@@ -18,7 +18,7 @@ interface State {
 
 const FORMAT_NAMES: Record<ExportFormat, string> = { markdown: "Markdown", text: "text", json: "JSON" };
 
-let state: State = { settings: { format: "markdown", promptId: null }, saved: [] };
+let state: State = { settings: { format: "markdown", promptId: null, confirmChat: false }, saved: [] };
 let confirming = false;
 
 const current = () => allPrompts(state.saved).find(({ id }) => id === state.settings.promptId) ?? null;

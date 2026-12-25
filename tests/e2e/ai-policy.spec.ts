@@ -73,14 +73,14 @@ test("shows the internal work notes and asks before pasting", async ({ extension
   await apply(panel, { confirmBeforePaste: true, reviewWorkNotes: true });
   await panel.click("[data-chat=claude]");
   expect(await isAsking(panel)).toBe(true);
-  expect(await panel.text("#review-title")).toBe("Paste this into Claude?");
-  expect(await panel.text("#review-lines")).toMatch(/9 fields and 3 activity entries, of which 1 internal work note\s+Redaction off\s+Privacy mode off/);
+  expect(await panel.text("#review-title")).toBe("Open in Claude?");
+  expect([await panel.evaluate("document.querySelector('#chats-confirm').checked"), await panel.evaluate("document.querySelector('#chats-confirm').disabled")]).toEqual([true, true]);
   expect(await panel.text("#review-texts")).toContain("Still failing.");
   await info.attach("ai-review", { body: await panel.screenshot(), contentType: "image/png" });
   // Not without saying that they were checked.
   await panel.click("#review-agree");
   expect([await isAsking(panel), tabs(extension)]).toEqual([true, 1]);
-  await panel.click("#review-cancel");
+  await panel.click("#review-read-export");
   expect([await isAsking(panel), await panel.evaluate("document.querySelector('#review-texts').textContent"), await panel.evaluate("window.copies.length")]).toEqual([false, "", 0]);
 
   await panel.click("[data-chat=claude]");
@@ -163,4 +163,44 @@ test("blocks copying for a table in every way, and leaves the chats alone", asyn
   await extension.page.bringToFront();
   await extension.page.goto(`${extension.url}/problem.do`);
   await expect.poll(() => panel.evaluate("!document.querySelector('#copy').disabled && document.querySelector('#copy-reason').hidden")).toBe(true);
+});
+
+test("the user can choose to see a summary first", async ({ extension }, info) => {
+  let panel = await open(extension);
+  const confirm = (state: "checked" | "disabled") => panel.evaluate(`document.querySelector("#chats-confirm").${state}`);
+  expect([await confirm("checked"), await confirm("disabled")]).toEqual([false, false]);
+  await panel.click("#chats-confirm");
+  await panel.click("#redact");
+  await panel.click("[data-chat=copilot]");
+  expect(await panel.text("#review-title")).toBe("Open in Microsoft Copilot?");
+  expect(await panel.text("#review-record")).toBe("Incident INC0010001");
+  expect((await panel.text("#review-counts")).split("\n").map((line) => line.trim())).toEqual(["9 fields", "1 customer-facing comment", "1 internal work note", "1 field change"]);
+  expect(await panel.text("#review-checks")).toMatch(/✓ Redaction enabled\s+✓ \d+ sensitive values? replaced\s+⚠ Internal work notes included/);
+  const size = (await panel.text("#size")).match(/~([\d,]+) tokens/)![1];
+  expect(await panel.text("#review-size")).toBe(`Estimated size: ${size} tokens`);
+  expect(await panel.text("#review-agree")).toBe("Open Copilot");
+  // Only an organisation asks for the notes to be ticked off.
+  expect(await panel.evaluate("document.querySelector('#review-notes').hidden")).toBe(true);
+  await info.attach("summary", { body: await panel.screenshot(), contentType: "image/png" });
+
+  // Reading it first shows all of it, and opens nothing.
+  await panel.click("#review-read-export");
+  expect([await isAsking(panel), await panel.evaluate("document.activeElement.id"), tabs(extension)]).toEqual([false, "preview", 1]);
+  await panel.click("[data-chat=copilot]");
+  const opened = extension.context.waitForEvent("page");
+  await panel.click("#review-agree");
+  await opened;
+
+  // Kept for next time, on any table.
+  await extension.page.bringToFront();
+  await extension.page.goto(`${extension.url}/problem.do`);
+  await expect.poll(() => panel.text("#table")).toBe("Problem");
+  expect(await confirm("checked")).toBe(true);
+  // The user's own choice returns once it is no longer required.
+  await panel.click("#chats-confirm");
+  await apply(panel, { confirmBeforePaste: true });
+  expect([await confirm("checked"), await confirm("disabled")]).toEqual([true, true]);
+  await apply(panel);
+  expect([await confirm("checked"), await confirm("disabled")]).toEqual([false, false]);
+  await info.attach("switch", { body: await panel.screenshot(), contentType: "image/png" });
 });
