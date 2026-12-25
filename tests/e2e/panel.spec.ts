@@ -14,7 +14,7 @@ test("stays open beside the page and follows it to another record", async ({ ext
 
   await page.mouse.click(300, 300);
   await page.goto(`${extension.url}/problem.do`);
-  await expect.poll(() => panel.text("#preview"), { timeout: 10_000 }).toMatch(/- Table: .*problem/i);
+  await expect.poll(() => panel.preview(), { timeout: 10_000 }).toMatch(/- Table: .*problem/i);
   expect(await extension.isOpen("/panel.html")).toBe(true);
 });
 
@@ -39,7 +39,7 @@ test("follows the active tab, and reads a new one once its icon is clicked", asy
   await expect.poll(() => panel.text("#message-title")).toContain("Click the extension's icon");
 
   await extension.clickIcon("/problem.do");
-  await expect.poll(() => panel.text("#preview")).toMatch(/- Table: .*problem/i);
+  await expect.poll(() => panel.preview()).toMatch(/- Table: .*problem/i);
   await expect.poll(() => extension.isOpen("/popup.html")).toBe(false);
 
   await extension.page.bringToFront();
@@ -63,7 +63,7 @@ test("reads the next page as soon as it has loaded", async ({ extension }) => {
   // Without the timer that looks again after a while, only the page's own signal is left.
   await panel.evaluate("{ const original = setTimeout; window.setTimeout = (work, ms, ...rest) => (ms === 1500 ? 0 : original(work, ms, ...rest)); }");
   await extension.page.goto(`${extension.url}/problem.do`);
-  await expect.poll(() => panel.text("#preview")).toMatch(/- Table: .*problem/i);
+  await expect.poll(() => panel.preview()).toMatch(/- Table: .*problem/i);
 });
 
 test("applies what the organisation set, and does not let it be changed", async ({ extension }, info) => {
@@ -80,8 +80,8 @@ test("applies what the organisation set, and does not let it be changed", async 
     chrome.storage.managed.get = async () => policy;
     chrome.storage.local.set({ other: 1 });
   }`);
-  await expect.poll(() => panel.text("#preview")).toMatch(/^# Incident \[ID_1\]/);
-  expect(await panel.text("#preview")).not.toContain("Abel Tuter");
+  await expect.poll(() => panel.preview()).toMatch(/^# Incident \[ID_1\]/);
+  expect(await panel.preview()).not.toContain("Abel Tuter");
   expect(await panel.evaluate("document.querySelector('[data-field=caller_id] .mark').disabled")).toBe(true);
   expect(await panel.evaluate("document.querySelector('#redact-policy').textContent")).toContain("INC#######");
 
@@ -94,7 +94,7 @@ test("applies what the organisation set, and does not let it be changed", async 
   expect([await hidden("#preset-actions"), await hidden("#preset-revert"), await hidden("#preset-update"), await hidden("#preset-delete")]).toEqual([false, false, true, true]);
 
   await choose("#prompt", "Company reply (organisation)");
-  expect(await panel.text("#preview")).toMatch(/^# Task\s+Write a reply/);
+  expect(await panel.preview()).toMatch(/^# Task\s+Write a reply/);
   await panel.click("#prompt-edit");
   expect([await hidden("#prompt-save"), await hidden("#prompt-remove"), await hidden("#prompt-save-new")]).toEqual([true, true, false]);
   await panel.click("#prompt-cancel");
@@ -116,7 +116,7 @@ test("a value left in on one unsaved record is not left in on another", async ({
   const { page } = extension;
   await page.goto(`${extension.url}${draft.path}?a`);
   const panel = await extension.openPanel();
-  const preview = () => panel.text("#preview");
+  const preview = () => panel.preview();
   const leaveIn = async () => {
     await panel.click("#findings input");
     expect(await preview()).toContain("someone@example.com");
@@ -159,7 +159,7 @@ test("cannot copy the last record while the next one's choices load", async ({ e
   await panel.evaluate(attempt);
   expect(await panel.evaluate("window.copies.length")).toBe(0);
   await panel.evaluate("window.release()");
-  await expect.poll(() => panel.text("#preview")).toMatch(/- Table: .*problem/i);
+  await expect.poll(() => panel.preview()).toMatch(/- Table: .*problem/i);
   await panel.click("#copy");
   await expect.poll(() => panel.evaluate("window.copies.length")).toBe(1);
   expect(await panel.evaluate("window.copies[0]")).toMatch(/- Table: .*problem/i);

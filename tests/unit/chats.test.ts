@@ -121,7 +121,7 @@ test("follows a request from acceptance to its end", async () => {
     assert.equal(await ask("11"), false);
     onAdded();
     await settle();
-    assert.deepEqual([opened.length, session, told], [2, {}, ["9 cancelled"]]);
+    assert.deepEqual([opened.length, session, told], [2, {}, ["9 disallowed"]]);
     // Nor is one that lacks what is required, whatever the popup thought.
     for (const rule of [{ requireRedaction: true }, { requirePrivacyMode: true }, { confirmBeforePaste: true }, { reviewWorkNotes: true }, { blockedTables: ["inc*"] }]) {
       policy = { aiProviders: rule };

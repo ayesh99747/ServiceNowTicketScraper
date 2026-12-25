@@ -1,10 +1,11 @@
 import { selectEntries } from "../shared/activity-filter.ts";
-import { collect, type Collection, collectionKey, currentRules, loadCollection, updateCollection } from "../shared/collection.ts";
-import { withPolicy } from "../shared/redact.ts";
+import { collect, type Collection, collectionKey, loadCollection, updateCollection } from "../shared/collection.ts";
+import { currentRules, withPolicy } from "../shared/redact.ts";
+import { StorageError } from "../shared/storage.ts";
 import { closeReview } from "./chat-review.ts";
 import { collectionState, renderWaysIn, setCollectionState, setUpCollectionPanel } from "./collection-panel.ts";
 import { $ } from "./dom.ts";
-import { renderOutput } from "./export-controller.ts";
+import { canExport, renderOutput } from "./export-controller.ts";
 import { messageOf, setStatus } from "./problems.ts";
 import { session } from "./record-session.ts";
 import { isCollecting, showCollecting } from "./view.ts";
@@ -42,14 +43,15 @@ export function followInstance(next: string | null): void {
   loadCollection(next).then((collection) => instance === next && show(collection), () => {});
 }
 
-async function change(update: (collection: Collection) => Collection): Promise<boolean> {
-  const place = instance;
+/** `place` is the instance it is for. The user can go to another while this waits, and is then told nothing. */
+async function change(update: (collection: Collection) => Collection, place = instance): Promise<boolean> {
   confirming = false;
   try {
     const collection = await updateCollection(place, update);
     if (instance === place) show(collection);
     return true;
   } catch (error) {
+    if (instance !== place) return false;
     render(); // Puts the box back that was ticked.
     setStatus(messageOf(error), true);
     return false;
@@ -58,19 +60,22 @@ async function change(update: (collection: Collection) => Collection): Promise<b
 
 async function addCurrent(): Promise<void> {
   const { current, narrowing, recordId: identity } = session;
-  if (!current) return;
+  const place = current?.place.instance;
+  if (!current || !place) return;
   const button = $<HTMLButtonElement>("collect");
   const { record, prefs, policy } = current;
   const now = new Date();
   const { enabled, kinds } = withPolicy(current.redaction, policy);
   // Taken at the click, since the page can move on to another record while the collection is read.
-  const addition = { record, identity, prefs, now, selection: selectEntries(record, prefs, narrowing, now), redact: session.redactor(current), redaction: enabled ? { looksForAll: Object.values(kinds).every(Boolean) } : null };
+  const addition = { record, identity, prefs, now, selection: selectEntries(record, prefs, narrowing, now), redact: session.redactor(current), redaction: enabled ? { looksForAll: Object.values(kinds).every(Boolean) } : null, rules: policy.rules };
+  const added = canExport() ? "Added to the collection" : "Added to the collection, to compare only";
   button.disabled = true;
   try {
-    const rules = await currentRules();
-    if (await change((collection) => collect(collection, { ...addition, rules }))) setStatus("Added to the collection");
+    // Should they change after this, the record goes in under the old ones, and so cannot be used.
+    if ((await currentRules()) !== policy.rules) throw new StorageError("Not added: your organisation's redaction rules have just changed. Try again.");
+    if ((await change((collection) => collect(collection, addition), place)) && instance === place) setStatus(added);
   } catch (error) {
-    setStatus(messageOf(error), true);
+    if (instance === place) setStatus(messageOf(error), true);
   } finally {
     button.disabled = false;
   }

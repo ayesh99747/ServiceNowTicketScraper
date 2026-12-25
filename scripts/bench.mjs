@@ -6,7 +6,7 @@ const root = resolve(process.argv[2] ?? ".");
 const load = (path) => import(pathToFileURL(resolve(root, "src", path)).href);
 const { buildHistory, keepEntries } = await load("content/adapters/workspace/history.ts");
 const { defaultRedaction, redactRecord, Search } = await load("shared/redact.ts");
-const { findingsIn } = await load("popup/redaction-panel.ts");
+const { findingsIn } = await load("shared/findings.ts");
 const { buildExport } = await load("shared/export.ts");
 const { renderMarkdown } = await load("shared/markdown.ts");
 const { defaultPreferences } = await load("shared/preferences.ts");

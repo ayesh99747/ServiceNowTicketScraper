@@ -14,7 +14,7 @@ test("copies exactly what the preview shows", async ({ extension }) => {
   await popup.click("#copy");
   await expect.poll(() => popup.text("#status")).toBe("Copied to clipboard");
   const copied = await popup.evaluate<string>("window.copied");
-  expect(copied).toBe(await popup.evaluate("document.querySelector('#preview').textContent"));
+  expect(copied).toBe(await popup.preview());
   expect(copied).toContain("# Incident INC0010001");
   expect(copied).toContain("Internal work note");
   expect(copied).not.toMatch(/do not export|hunter2|unsent draft/);
@@ -33,7 +33,7 @@ test("remembers the selection separately for each table", async ({ extension }) 
   await popup.click("#deselect-all");
   await popup.click(box("state"));
   expect(await popup.text("#field-count")).toBe("1 of 10 fields");
-  expect(await popup.text("#preview")).not.toContain("Caller");
+  expect(await popup.preview()).not.toContain("Caller");
 
   await extension.page.goto(`${extension.url}/problem.do`);
   popup = await extension.openPopup();
@@ -64,14 +64,14 @@ test("follows changes to the page while open", async ({ extension }) => {
     older.querySelector(".date-calendar")!.textContent = "2026-03-01 09:00:00";
     cards.append(older);
   });
-  await expect.poll(() => popup.text("#preview")).toContain("### 2026-03-01 09:00:00");
+  await expect.poll(() => popup.preview()).toContain("### 2026-03-01 09:00:00");
 });
 
 for (const table of ["problem", "change_request", "sc_req_item", "u_facility_ticket"]) {
   test(`reads ${table}`, async ({ extension }) => {
     await extension.page.goto(`${extension.url}/${table}.do`);
     const popup = await extension.openPopup();
-    await expect.poll(() => popup.text("#preview")).toMatch(tableLine(table));
+    await expect.poll(() => popup.preview()).toMatch(tableLine(table));
   });
 }
 
@@ -93,9 +93,9 @@ test("loads the rest of a workspace record on request", async ({ extension }, in
   await info.attach("workspace", { body: await popup.screenshot(), contentType: "image/png" });
 
   await popup.click("#load-rest");
-  await expect.poll(() => popup.text("#preview"), { timeout: 12_000 }).toContain("- Completeness: No gaps detected");
+  await expect.poll(() => popup.preview(), { timeout: 12_000 }).toContain("- Completeness: No gaps detected");
   await expect.poll(() => popup.evaluate("document.querySelector('#notice').hidden && document.querySelector('#loading').hidden")).toBe(true);
-  const preview = await popup.text("#preview");
+  const preview = await popup.preview();
   expect(preview).toContain("- **Opened by:** System Administrator");
   expect(preview).toContain("### 2026-02-28 10:00:00 | Customer-facing comment | Abel Tuter");
   expect(preview).not.toMatch(/WRONG|not loaded|do not export|hunter2/);
@@ -117,7 +117,7 @@ test("reads a workspace form inside closed shadow roots", async ({ extension }) 
   await extension.page.goto(`${extension.url}/now/sow/record/incident/${"c".repeat(32)}`);
   const popup = await extension.openPopup();
   await expect.poll(() => popup.text("#title")).toBe("INC0009009");
-  expect(await popup.text("#preview")).toContain("- **Short description:** Email is down");
+  expect(await popup.preview()).toContain("- **Short description:** Email is down");
 });
 
 test("copies the page structure without any record content when nothing is found", async ({ extension }, info) => {
@@ -145,7 +145,7 @@ test("opens the Details tab from Overview, only when asked", async ({ extension 
   await popup.click("#open-details");
   await expect.poll(() => popup.text("#title")).toBe("INC0009009");
   expect(await popup.text("#field-count")).toBe("2 of 2 fields");
-  expect(await popup.text("#preview")).not.toMatch(/OVERVIEW ONLY|not one the extension knows/);
+  expect(await popup.preview()).not.toMatch(/OVERVIEW ONLY|not one the extension knows/);
   expect(await page.evaluate("clicks")).toEqual(["Details"]);
 });
 
@@ -186,7 +186,7 @@ test("keeps entries that the page removes while scrolling", async ({ extension }
   await popup.click("#load-rest");
   await expect.poll(() => popup.text("#activity"), { timeout: 12_000 }).toContain("Work notes (internal): 30");
   await expect.poll(() => popup.evaluate("document.querySelector('#load-rest').checkVisibility()")).toBe(false);
-  const preview = await popup.text("#preview");
+  const preview = await popup.preview();
   const texts = [...preview.matchAll(/^> (.+)$/gm)].map((match) => match[1]);
   expect(texts).toEqual(Array.from({ length: 30 }, (_, i) => (i === 18 || i === 19 ? "Same text" : `Entry ${i + 1}`)));
 });
@@ -198,7 +198,7 @@ test("privacy mode leaves out the identifier and field changes, and says what re
   await popup.click("#include-link");
   await popup.click("#deselect-all");
   await popup.click("#privacy");
-  const preview = await popup.text("#preview");
+  const preview = await popup.preview();
   expect(preview).toMatch(/^# Incident\n/);
   expect(preview).not.toMatch(/INC0010001|localhost|Field changes/);
   expect(await popup.text("#privacy-summary")).toMatch(/^Still included: 0 selected fields, .*work note.*can mention names or values/);
@@ -215,7 +215,7 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   const open = async (table: string) => {
     await page.goto(`${extension.url}/${table}.do`);
     const popup = await extension.openPopup();
-    await expect.poll(() => popup.text("#preview")).toMatch(tableLine(table));
+    await expect.poll(() => popup.preview()).toMatch(tableLine(table));
     return popup;
   };
   type Popup = Awaited<ReturnType<typeof open>>;
@@ -235,8 +235,8 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   await popup.click("#preset-create");
   await name(popup, "Customer response");
   await expect.poll(() => shown(popup)).toBe("Customer response");
-  expect(await popup.text("#preview")).toContain("Customer-facing");
-  expect(await popup.text("#preview")).not.toContain("Internal work note");
+  expect(await popup.preview()).toContain("Customer-facing");
+  expect(await popup.preview()).not.toContain("Internal work note");
 
   await popup.click(box("state"));
   await popup.click(kind("comment"));
@@ -255,12 +255,12 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   await info.attach("preset", { body: await popup.screenshot(), contentType: "image/png" });
   await name(popup, "Troubleshooting");
   await expect.poll(() => shown(popup)).toBe("Troubleshooting");
-  expect(await popup.text("#preview")).not.toContain("Customer-facing");
+  expect(await popup.preview()).not.toContain("Customer-facing");
 
   await choose(popup, "Customer response");
   expect(await popup.text("#field-count")).toBe("1 of 10 fields");
   expect(await popup.evaluate(`document.querySelector('${box("state")}').checked`)).toBe(false);
-  expect(await popup.text("#preview")).toContain("Customer-facing");
+  expect(await popup.preview()).toContain("Customer-facing");
   await info.attach("preset-active", { body: await popup.screenshot(), contentType: "image/png" });
 
   // Presets belong to one table, so another can have a different one of the same name.
@@ -274,7 +274,7 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   popup = await open("incident");
   expect(await shown(popup)).toBe("Customer response");
   expect(await popup.text("#field-count")).toBe("1 of 10 fields");
-  expect(await popup.text("#preview")).not.toContain("- Link:");
+  expect(await popup.preview()).not.toContain("- Link:");
   await popup.click("#include-link");
   await popup.click("#preset-update");
   await expect.poll(() => shown(popup)).toBe("Customer response");
@@ -334,7 +334,7 @@ test("suggests redactions, lets the user review them, and copies the result", as
   const open = async (table = "incident") => {
     await page.goto(`${extension.url}/${table}.do`);
     const popup = await extension.openPopup();
-    await expect.poll(() => popup.text("#preview")).toMatch(tableLine(table));
+    await expect.poll(() => popup.preview()).toMatch(tableLine(table));
     return popup;
   };
   type Popup = Awaited<ReturnType<typeof open>>;
@@ -342,7 +342,7 @@ test("suggests redactions, lets the user review them, and copies the result", as
   const markButton = (field: string) => `[data-field="${field}"] .mark`;
 
   let popup = await open();
-  expect(await popup.text("#preview")).toContain("abel@example.com");
+  expect(await popup.preview()).toContain("abel@example.com");
   expect(await popup.evaluate("document.querySelector('.mark')")).toBeNull();
 
   await popup.click("#redact");
@@ -353,36 +353,36 @@ test("suggests redactions, lets the user review them, and copies the result", as
   expect(await popup.evaluate("document.querySelector('#preview mark').title")).toBe("Email address, hidden");
   await popup.click("#reveal-all");
   expect(await popup.text("#findings")).toContain("abel@example.com");
-  expect(await popup.text("#preview")).toMatch(/\[EMAIL_1\]/);
-  expect(await popup.text("#preview")).not.toContain("abel@example.com");
-  expect(await popup.text("#preview")).toContain("may have missed some");
+  expect(await popup.preview()).toMatch(/\[EMAIL_1\]/);
+  expect(await popup.preview()).not.toContain("abel@example.com");
+  expect(await popup.preview()).toContain("may have missed some");
   expect(await popup.evaluate("document.querySelector('#preview mark').title")).toBe("Replaces: abel@example.com");
 
   // Leaving one in, then taking it out again.
   await row(popup, "abel@example.com");
-  expect(await popup.text("#preview")).toContain("abel@example.com");
+  expect(await popup.preview()).toContain("abel@example.com");
   expect(await popup.text("#findings")).toContain("left in");
   await row(popup, "abel@example.com");
-  expect(await popup.text("#preview")).not.toContain("abel@example.com");
+  expect(await popup.preview()).not.toContain("abel@example.com");
 
   // The same for a whole field that has something sensitive inside it.
   await popup.click(markButton("caller_id.email"));
   await row(popup, "abel@example.com");
   expect(await popup.text("#findings")).toContain("left in");
   await row(popup, "left in");
-  expect(await popup.text("#preview")).not.toContain("abel@example.com");
+  expect(await popup.preview()).not.toContain("abel@example.com");
   await popup.click(markButton("caller_id.email"));
 
   // A sensitive caller is also hidden as the author of comments, even with the field left out.
   await popup.click(markButton("caller_id"));
-  expect(await popup.text("#preview")).not.toContain("Abel Tuter");
+  expect(await popup.preview()).not.toContain("Abel Tuter");
   await popup.click(box("caller_id"));
-  expect(await popup.text("#preview")).not.toContain("Abel Tuter");
+  expect(await popup.preview()).not.toContain("Abel Tuter");
   expect(await popup.evaluate(`document.querySelector('${markButton("caller_id")}').getAttribute("aria-pressed")`)).toBe("true");
   await popup.click(box("caller_id"));
 
   await popup.evaluate(`{ const t = document.querySelector("#redact-patterns"); t.value = "INC#######"; t.dispatchEvent(new Event("input")); }`);
-  expect(await popup.text("#preview")).toMatch(/^# Incident \[ID_1\]/);
+  expect(await popup.preview()).toMatch(/^# Incident \[ID_1\]/);
   await info.attach("redaction", { body: await popup.screenshot(), contentType: "image/png" });
   await popup.evaluate("document.querySelector('.redaction details').open = true");
   await popup.evaluate("document.querySelector('.formats').scrollIntoView({ block: 'end' })");
@@ -392,14 +392,14 @@ test("suggests redactions, lets the user review them, and copies the result", as
   await popup.click("#copy");
   await expect.poll(() => popup.text("#status")).toBe("Copied to clipboard");
   const copied = await popup.evaluate<string>("window.copied");
-  expect(copied).toBe(await popup.evaluate("document.querySelector('#preview').textContent"));
+  expect(copied).toBe(await popup.preview());
   expect(copied).not.toMatch(/abel|INC0010001/i);
 
   // On for every table and unaffected by presets, but each table has its own sensitive fields.
   popup = await open("problem");
   expect(await popup.evaluate("document.querySelector('#redact').checked")).toBe(true);
   popup = await open();
-  expect(await popup.text("#preview")).not.toMatch(/abel|INC0010001/i);
+  expect(await popup.preview()).not.toMatch(/abel|INC0010001/i);
   const stored = await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)");
   expect(JSON.parse(stored)["instance:localhost:sensitive:incident"]).toEqual(["caller_id"]);
   expect(JSON.parse(stored)["instance:localhost:sensitive:problem"]).toBeUndefined();
@@ -427,7 +427,7 @@ test("searches, filters, pins and selects fields by section", async ({ extension
   const unfiltered = await top();
   await set("#field-search", "descr");
   expect(await listed()).toEqual(["short_description", "description"]);
-  expect(await popup.text("#preview")).toContain("Caller");
+  expect(await popup.preview()).toContain("Caller");
   expect(await popup.text("#deselect-all")).toBe("Deselect shown");
   expect(await top()).toBe(unfiltered);
   await info.attach("search", { body: await popup.screenshot(), contentType: "image/png" });
@@ -468,11 +468,11 @@ test("searches, filters, pins and selects fields by section", async ({ extension
   expect(await popup.evaluate(`document.querySelector('${box("contact_type")}').checked`)).toBe(false);
 
   // Pins move a field up without changing the export, and are remembered.
-  const before = await popup.text("#preview");
+  const before = await popup.preview();
   await popup.evaluate(`{ const pin = document.querySelector('[data-field="duration"] .pin'); pin.focus(); pin.click(); }`);
   expect((await listed())[0]).toBe("duration");
   expect(await popup.evaluate("document.activeElement.matches('[data-field=\"duration\"] .pin')")).toBe(true);
-  expect(await popup.text("#preview")).toBe(before);
+  expect(await popup.preview()).toBe(before);
   expect(await count()).toBe("9 of 10 fields");
   await popup.click("#redact");
   await info.attach("pinned", { body: await popup.screenshot(), contentType: "image/png" });
@@ -510,7 +510,7 @@ test("exports in three formats, with a prompt the user can change", async ({ ext
   const pick = (id: string, text: string) =>
     popup.evaluate(`{ const s = document.querySelector("#${id}"); s.value = [...s.options].find((o) => o.text === "${text}").value; s.dispatchEvent(new Event("change")); }`);
   const type = (id: string, text: string) => popup.evaluate(`document.querySelector("#${id}").value = ${JSON.stringify(text)}`);
-  const preview = () => popup.evaluate<string>("document.querySelector('#preview').textContent");
+  const preview = () => popup.preview();
   const prompts = () => popup.evaluate<string[]>("[...document.querySelector('#prompt').options].map((o) => o.text)");
 
   expect(await preview()).toMatch(/^# Incident INC0010001\n\n## Export information\n\n- Table: Incident\n- Exported: \d{4}-\d\d-\d\d \d\d:\d\d UTC\n/);
@@ -556,6 +556,12 @@ test("exports in three formats, with a prompt the user can change", async ({ ext
   await popup.click("#prompt-form button:not([type])");
   expect(await popup.text("#prompt-problem")).toBe("A prompt with this name already exists.");
   await type("prompt-name", "Reply");
+  // Said rather than cut short, since the end of a long paste would go unnoticed.
+  await popup.evaluate(`{ const t = document.querySelector("#prompt-text"); t.value = "x".repeat(20001); }`);
+  await popup.click("#prompt-form button:not([type])");
+  expect(await popup.text("#prompt-problem")).toBe("Shorten the prompt to 20,000 characters. It has 20,001.");
+  expect(await prompts()).not.toContain("Reply");
+  await type("prompt-text", "Draft a reply.");
   await popup.click("#prompt-form button:not([type])");
   await pick("format", "Plain text");
   popup = await open();

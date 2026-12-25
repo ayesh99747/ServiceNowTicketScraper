@@ -31,7 +31,7 @@ async function serve(extension: Extension) {
 const set = (popup: Popup, id: string, value: string, type = "change") =>
   popup.evaluate(`{ const el = document.querySelector("${id}"); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event("${type}")); }`);
 const summary = (popup: Popup) => popup.text("#activity-summary");
-const preview = (popup: Popup) => popup.evaluate<string>("document.querySelector('#preview').textContent");
+const preview = (popup: Popup) => popup.preview();
 
 test("narrows down what is exported, and says so", async ({ extension }, info) => {
   await serve(extension);

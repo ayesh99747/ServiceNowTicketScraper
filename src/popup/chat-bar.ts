@@ -13,6 +13,8 @@ const FAILURES: Partial<Record<ChatOutcome, (name: string) => string>> = {
   moved: (name) => `Not pasted into ${name}, because the tab moved on to something else.`,
   "timed-out": (name) => `Not pasted into ${name}, because its chat box could not be found.`,
   refused: (name) => `Not pasted into ${name}, because its chat box did not take it.`,
+  unconfirmed: (name) => `Pasted into ${name}, but its chat box does not hold exactly what was exported. Check it before you send it.`,
+  disallowed: (name) => `Not pasted into ${name}, because your organisation's rules no longer allow it.`,
   expired: (name) => `Not opened: ${name} needs your permission.`,
 };
 
@@ -108,6 +110,9 @@ export function renderChats(next: ChatExport): void {
   $("chats-confirm-row").hidden = table;
   $("chats-confirm-row").title = policy.confirmBeforePaste ? "Required by your organisation" : "Shows what the export holds, and asks, before it opens a chat";
 }
+
+/** Whether any chat may ever take what is on show, once what the organisation requires is turned on. */
+export const canOpen = () => !!policy?.chats.length && !!latest && !obstacles(policy, { ...latest.facts, reviewed: true }).table;
 
 function choose(chat: Chat, ready: Ready | null): void {
   if (!ready || !policy || !latest || latest.collection?.isEmpty) return;

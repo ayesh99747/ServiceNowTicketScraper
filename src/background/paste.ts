@@ -9,14 +9,15 @@ export interface Target {
   boxes: string[];
   conversations: string[];
 }
-/** `elsewhere` is not the page that was opened. `occupied` is the right box, with something of the user's in it. */
-export type Look = "elsewhere" | "missing" | "occupied" | "ready" | "refused" | "pasted";
+/** `elsewhere` is not the page that was opened. `occupied` is the right box, with something of the user's in it. `unconfirmed` is one with a changed version of the text. */
+export type Look = "elsewhere" | "missing" | "occupied" | "ready" | "refused" | "pasted" | "unconfirmed";
 
 /**
  * Finds the chat box, and pastes `text` into it unless that is null. Checks where it is in the same
- * step as it pastes, so that nothing can change in between.
+ * step as it pastes, so that nothing can change in between. `hasTried` says whether it was pasted before,
+ * and so whether what is in the box can be that.
  */
-export function useChatBox({ origins, boxes, conversations }: Target, text: string | null): Look {
+export function useChatBox({ origins, boxes, conversations }: Target, text: string | null, hasTried: boolean): Look {
   const isOfChat = ({ protocol, hostname }: { protocol: string; hostname: string }) => origins.includes(`${protocol}//${hostname}/*`);
   // A chat inside another site's page is not the one that was opened either.
   if (!isOfChat(location) || ![...location.ancestorOrigins].every((origin) => isOfChat(new URL(origin)))) return "elsewhere";
@@ -35,9 +36,12 @@ export function useChatBox({ origins, boxes, conversations }: Target, text: stri
   const plain = (value: string) => value.replace(/[\s\u200b-\u200d\u2060\ufeff]+/g, "");
   const present = plain(box.tagName === "TEXTAREA" ? (box as HTMLTextAreaElement).value : (box.textContent ?? ""));
   if (text !== null && present) {
-    // Seen again on the next look, which shows that the page has kept it. Goes by the start, because a page
-    // may tidy or shorten the text, and it must never be pasted twice.
-    return present.startsWith(plain(text).slice(0, 200)) ? "pasted" : "occupied";
+    // A draft can begin like the text, such as with the same prompt.
+    if (!hasTried) return "occupied";
+    // Seen again on the next look, which shows that the page has kept it. The user may have typed after it.
+    // A page can also change or shorten it, and it must not be pasted twice then either.
+    const wanted = plain(text);
+    return present.startsWith(wanted) ? "pasted" : present.startsWith(wanted.slice(0, 200)) ? "unconfirmed" : "occupied";
   }
   if (text === null) return "ready";
 

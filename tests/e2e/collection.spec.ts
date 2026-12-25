@@ -3,7 +3,7 @@ import { type Extension, expect, type Popup, test } from "./extension.ts";
 test.use({ chats: "local" });
 
 const hidden = (popup: Popup, selector: string) => popup.evaluate<boolean>(`!document.querySelector(${JSON.stringify(selector)}).checkVisibility()`);
-const preview = (popup: Popup) => popup.evaluate<string>("document.querySelector('#preview').textContent");
+const preview = (popup: Popup) => popup.preview();
 const shows = (popup: Popup, title: string) => expect.poll(() => popup.text("#title")).toBe(title);
 async function visit(extension: Extension, path: string, title: string): Promise<Popup> {
   await extension.page.goto(`${extension.url}${path}`);
@@ -196,4 +196,70 @@ test("the organisation's rules hold for every record in it", async ({ extension 
   await open(panel);
   expect(await panel.text("#field-count")).toBe("1 of 2 records");
   expect(await preview(panel)).toContain("Redaction: On for every record");
+});
+
+test("says beforehand when a record can only be compared", async ({ extension }) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  const panel = await extension.openPanel();
+  await shows(panel, "INC0010001");
+  const title = () => panel.evaluate<string>("document.querySelector('#collect').title");
+  const apply = (policy: object) => panel.evaluate(`{ chrome.storage.managed.get = async () => (${JSON.stringify(policy)}); chrome.storage.local.set({ other: Math.random() }); }`);
+  const copy = { blockedTables: ["inc*"] };
+  expect(await title()).toContain("compare or export");
+  // Either way out is enough.
+  await apply({ copy });
+  await expect.poll(() => panel.evaluate("document.querySelector('#copy').disabled")).toBe(true);
+  expect(await title()).toContain("compare or export");
+  for (const aiProviders of [{ blockedTables: ["incident"] }, { allowed: [] }]) {
+    await apply({ copy, aiProviders });
+    await expect.poll(title).toContain("to compare with others only. Your organisation does not allow");
+    await panel.click("#collect");
+    await expect.poll(() => panel.text("#status")).toBe("Added to the collection, to compare only");
+    await apply({});
+    await expect.poll(title).toContain("compare or export");
+  }
+});
+
+test.describe("while a record is being added", () => {
+  /** Clicks the button, and holds back the organisation's rules that it waits for. */
+  async function addSlowly(extension: Extension) {
+    await extension.page.goto(`${extension.url}/incident.do`);
+    const panel = await extension.openPanel();
+    await shows(panel, "INC0010001");
+    await panel.evaluate(`{
+      window.policy = {};
+      chrome.storage.managed.get = async (name) => {
+        if (name === "redaction" && !window.release) await new Promise((done) => (window.release = done));
+        return window.policy;
+      };
+    }`);
+    await panel.click("#collect");
+    await expect.poll(() => panel.evaluate("!!window.release")).toBe(true);
+    return panel;
+  }
+  const stored = (panel: Popup) => panel.evaluate<Record<string, string[]>>("chrome.storage.session.get().then((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key.startsWith('collection:')).map(([key, { records }]) => [key, records.map(({ doc }) => doc.identifier)])))");
+
+  test("going to another instance does not take it along", async ({ extension }) => {
+    const panel = await addSlowly(extension);
+    await extension.page.goto(`${extension.url.replace("localhost", "dev.localhost")}/problem.do`);
+    await extension.clickIcon();
+    await shows(panel, "PRB001");
+    await panel.evaluate("window.release()");
+    await expect.poll(() => stored(panel)).toEqual({ "collection:localhost": ["INC0010001"] });
+    expect(await hidden(panel, "header.record-only .open-collection")).toBe(true);
+    expect(await panel.text("#status")).toBe("");
+  });
+
+  test("a change of the redaction rules keeps it out", async ({ extension }) => {
+    const panel = await addSlowly(extension);
+    await panel.evaluate("{ window.policy = { redaction: { enforced: true } }; window.release(); }");
+    await expect.poll(() => panel.text("#status")).toContain("Not added: your organisation's redaction rules have just changed.");
+    expect(await stored(panel)).toEqual({});
+    // The panel hears of it, and then it can be added.
+    await panel.evaluate("chrome.storage.local.set({ other: 1 })");
+    await expect.poll(() => panel.evaluate("document.querySelector('#redact').checked")).toBe(true);
+    await add(panel, 1);
+    await open(panel);
+    expect(await panel.preview()).toContain("Redaction: On for every record");
+  });
 });

@@ -50,6 +50,12 @@ Cover:
 Use only what the record says, and point out anything the next person should confirm.`,
   },
 ];
+/** What is wrong with a prompt's text, if anything. It is not cut short, since the end of a long paste would go unnoticed. */
+export function textProblem(text: string): string | null {
+  const { length } = text.trim();
+  if (!length) return "Enter the prompt's text.";
+  return length > SAVED.promptLength ? `Shorten the prompt to ${SAVED.promptLength.toLocaleString()} characters. It has ${length.toLocaleString()}.` : null;
+}
 export const isBuiltIn = (id: string) => BUILT_IN.some((prompt) => prompt.id === id);
 
 export interface OutputSettings {

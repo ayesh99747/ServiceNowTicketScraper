@@ -48,7 +48,9 @@ function contentsOf(record: RecordSnapshot, prefs: TablePreferences, salt: strin
     // Empty ones too, since a field that was cleared has changed. One that is not loaded says nothing.
     fields: new Map(includedFields(record, prefs).filter((field) => !field.unread).map(({ name, value }) => [name, print(name, value)])),
     entries: record.activity.entries.map((entry) => {
-      const base = print(entry.kind, know(keepChanges ? entry : { ...entry, changes: [] }).whole);
+      const { whole } = know(keepChanges ? entry : { ...entry, changes: [] });
+      // The page's own identifier, where it gives one, tells a new entry from an old one that said the same.
+      const base = print(entry.kind, whole, ...(entry.id ? [entry.id] : []));
       const count = (seen.get(base) ?? 0) + 1;
       seen.set(base, count);
       return `${base}:${count}`; // Two that say the same stay two.
@@ -102,7 +104,7 @@ export function remember({ record, identity, prefs, selection, scope, findings, 
 
 /** Changes whenever anything that could be exported does. */
 export const markOf = ({ fields, activity, attachments }: RecordSnapshot) =>
-  digest(JSON.stringify([fields.map(({ name, value, unread }) => [name, value, unread]), activity.entries.map((entry) => know(entry).whole), attachments]));
+  digest(JSON.stringify([fields.map(({ name, value, unread }) => [name, value, unread]), activity.entries.map((entry) => [entry.id, know(entry).whole]), attachments]));
 
 /** One for each tab, since that is where the user goes on with a record. */
 const PREFIX = "lastExport:";

@@ -16,7 +16,7 @@ test("says when a choice could not be saved, and saves it on another try", async
   await panel.click("#include-link");
   await expect.poll(() => hidden(panel, "#problems")).toBe(false);
   expect(await panel.text("#problems")).toMatch(/applies for now, but will be lost when this closes\. This could not be saved\./);
-  expect(await panel.text("#preview")).toContain("- Link:");
+  expect(await panel.preview()).toContain("- Link:");
   await info.attach("problem", { body: await panel.screenshot(), contentType: "image/png" });
   // Several failures of the same sort are said once, and another choice being saved does not hide them.
   await panel.click("#format");
@@ -78,7 +78,7 @@ test("leaves nothing of the record in the panel on a tab without one", async ({ 
   expect((await panel.evaluate<string>("document.body.innerHTML")).match(/.{0,60}(?:INC0010001|Abel|abel@).{0,40}/g)).toBeNull();
   await extension.page.bringToFront();
   await expect.poll(() => panel.text("#title")).toBe("INC0010001");
-  expect(await panel.text("#preview")).toContain("BEGIN RECORD CONTENT");
+  expect(await panel.preview()).toContain("BEGIN RECORD CONTENT");
 });
 
 test("says when a page breaks while it is read, and carries on once it does not", async ({ extension }) => {

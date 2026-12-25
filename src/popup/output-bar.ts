@@ -1,7 +1,7 @@
 import type { ExportFormat } from "../shared/export.ts";
 import { SAVED } from "../shared/limits.ts";
 import { nameProblem } from "../shared/presets.ts";
-import { allPrompts, isBuiltIn, type OutputSettings, type Prompt } from "../shared/prompts.ts";
+import { allPrompts, isBuiltIn, type OutputSettings, type Prompt, textProblem } from "../shared/prompts.ts";
 import { $ } from "./dom.ts";
 
 export interface OutputActions {
@@ -77,7 +77,7 @@ export function setUpOutput(actions: OutputActions): void {
     $("prompt-edit").focus();
   };
   const save = (id: string | null) => {
-    const problem = nameProblem(name.value, allPrompts(state.saved), id ?? undefined, "prompt") ?? (text.value.trim() ? null : "Enter the prompt's text.");
+    const problem = nameProblem(name.value, allPrompts(state.saved), id ?? undefined, "prompt") ?? textProblem(text.value);
     $("prompt-problem").textContent = problem ?? "";
     if (problem) return;
     actions.save({ id: id ?? crypto.randomUUID(), name: name.value.trim(), text: text.value.trim() });

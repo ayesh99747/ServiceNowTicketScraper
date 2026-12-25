@@ -35,10 +35,10 @@ test("moves presets between people as a file", async ({ extension }, info) => {
 test("lists attachment names, and lets the user leave them out", async ({ extension }) => {
   await extension.page.goto(`${extension.url}/sc_req_item.do`);
   const popup = await extension.openPopup();
-  await expect.poll(() => popup.text("#preview")).toContain("- error.log (12 KB)");
+  await expect.poll(() => popup.preview()).toContain("- error.log (12 KB)");
   expect(await popup.text("#attachments-label")).toBe("Attachment names: 4");
   await popup.click("#include-attachments");
-  expect(await popup.text("#preview")).not.toContain("error.log");
+  expect(await popup.preview()).not.toContain("error.log");
 });
 
 test("copies and closes from the keyboard, and stays open when pinned", async ({ extension }) => {

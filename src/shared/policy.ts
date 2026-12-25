@@ -1,13 +1,15 @@
 import { StorageError } from "./storage.ts";
 
+/** What Chrome says, word for word, in a build that has no policies at all. It gives no other sign of that. */
+const NO_POLICIES = '"managed" is not available in this instance of Chrome';
+
 /** Reads one of the settings an organisation makes through Chrome's enterprise policy. Undefined without one. */
 export async function readPolicy(name: "presets" | "prompts" | "redaction" | "aiProviders" | "copy"): Promise<unknown> {
   try {
     return (await chrome.storage.managed.get<Record<string, unknown>>(name))[name];
   } catch (cause) {
-    // Some builds of Chrome have no policies at all.
-    if (/not (?:available|supported)/i.test(String(cause))) return undefined;
-    // Going on without it could turn off redaction that the organisation enforces.
+    if (cause instanceof Error && cause.message === NO_POLICIES) return undefined;
+    // Anything else may pass, or hide a policy. Going on without it could turn off redaction that the organisation enforces.
     throw new StorageError("Your organisation's settings could not be read.", { cause });
   }
 }

@@ -27,6 +27,8 @@ export interface RedactionActions {
 let actions: RedactionActions;
 let shown = "";
 let previewed = "";
+/** What to draw once the preview is open. */
+let latest: { exported: string; findings: Finding[] } | null = null;
 /** Values are hidden until asked for, since the screen may be shared. Never remembered. */
 let revealAll = false;
 let revealed = new Set<string>();
@@ -45,12 +47,15 @@ export function hideValues(): void {
 function expandPreview(expanded: boolean): void {
   $("preview-toggle").ariaExpanded = String(expanded);
   $("preview-body").hidden = !expanded;
+  if (expanded) return drawPreview();
+  previewed = "";
+  $("preview").replaceChildren();
 }
 /** For when the preview is needed whole. */
 export function showWholePreview(): void {
-  expandPreview(true);
   onlyRedacted = false;
   $<HTMLInputElement>("only-redacted").checked = false;
+  expandPreview(true);
 }
 
 export function showRedactionSettings(settings: RedactionSettings, policy: RedactionPolicy): void {
@@ -160,6 +165,7 @@ export function showFindings(items: { finding: Finding; count: number }[], polic
 /** Takes the record's text off the page, which is only hidden when there is no record to show. */
 export function clearOutput(): void {
   shown = previewed = "";
+  latest = null;
   $("findings").replaceChildren();
   $("preview").replaceChildren();
   hideValues();
@@ -186,8 +192,18 @@ function redactedLines(exported: string, tokens: ReadonlySet<string>): { text: s
   return { text, note: `Showing only the ${hits.length} ${hits.length === 1 ? "line" : "lines"} with redactions. Anything that was missed isn't here. Copying still takes the whole export.` };
 }
 
-/** Shows the export with its placeholders marked. Unless only part is asked for, the text is exactly what gets copied. */
+/** Shows the export with its placeholders marked. While the preview is collapsed, that waits until it is opened. */
 export function showPreview(exported: string, findings: Finding[]): void {
+  latest = { exported, findings };
+  // Makes room for the preview, which is what the user asked to look at.
+  $("redaction-body").classList.toggle("reviewing", onlyRedacted);
+  if (!$("preview-body").hidden) drawPreview();
+}
+
+/** Unless only part is asked for, the text is exactly what gets copied. */
+function drawPreview(): void {
+  if (!latest) return;
+  const { exported, findings } = latest;
   const originals = new Map(findings.filter(({ kept }) => !kept).map((finding) => [finding.token, finding]));
   const preview = $("preview");
   // Redrawing would lose the user's text selection.
@@ -197,8 +213,6 @@ export function showPreview(exported: string, findings: Finding[]): void {
   const scrolled = preview.scrollTop;
   const { text, note } = onlyRedacted ? redactedLines(exported, new Set(originals.keys())) : { text: exported, note: "" };
   $("preview-note").hidden = !note;
-  // Makes room for the preview, which is what the user asked to look at.
-  $("redaction-body").classList.toggle("reviewing", onlyRedacted);
   $("preview-note").textContent = note;
   preview.replaceChildren(
     ...text.split(/(\[[A-Z_]+_\d+\])/).map((part) => {

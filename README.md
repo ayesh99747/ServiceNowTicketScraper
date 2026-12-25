@@ -103,7 +103,7 @@ For a major incident, a root cause or a change that touches several records, put
 - **Placeholders mean the same in all of the records.** `[EMAIL_1]` is one address throughout, so they can differ from what you saw for a record on its own.
 - **Every instance has its own collection.** Records of different instances are never mixed.
 - **It is held in memory, and never saved to disk**, until you remove the records or close Chrome. It holds text from the records, so remove them when you are done.
-- **Your organisation's rules cover every record in it.** One record that may not be copied or opened in a chat rules that out for all of them, until you untick it. If the rules for redaction change, records have to be added again.
+- **Your organisation's rules cover every record in it.** One record that may not be copied or opened in a chat rules that out for all of them, until you untick it. A record that may be neither can still be added, to compare only, and the extension says so when you add it. If the rules for redaction change, records have to be added again.
 - **Comparing goes by column name**, such as `cmdb_ci`, and needs a value in at least two records.
 - Exporting a collection does not count as the last export of the records in it.
 
@@ -224,7 +224,7 @@ To require redaction, add `"enforced": true`. It is then on for everything it lo
 | `reviewWorkNotes` | When internal work notes are included, shows them and asks the user to tick that they were checked |
 | `allowClipboardFallback` | With `false`, a chat button no longer copies the record as well. If pasting fails, the user has to try again |
 
-The rules are checked again just before the chat opens. A value of the wrong type counts as the stricter choice.
+The rules are checked again just before the chat opens and just before anything is pasted, so a change also stops a record that is waiting for you to sign in. A value of the wrong type counts as the stricter choice.
 
 - **They only cover the buttons.** Users can still click **Copy** and paste a record anywhere, even from a table in `blockedTables`. To rule that out, [block copying](#blocking-copying) as well. To have redaction in copies too, use `"enforced": true` under `redaction`.
 - **They do not remove access.** The extension can still reach all four sites. To take that away, block them for it with `runtime_blocked_hosts` in Chrome's `ExtensionSettings` policy.
@@ -247,7 +247,7 @@ Pick a **Format** above the preview:
 - **Plain text** leaves the record's text unescaped, and indents it to set it apart from headings.
 - **JSON** is for scripts and tools. Values are exact, and a field that was not loaded is `null` rather than empty.
 
-A **Prompt** puts instructions for the LLM before the record. **Summary**, **Troubleshooting** and **Handover** are included. **Edit** changes one, or saves it as a new one. **New**, shown when no prompt is selected, starts from scratch. A built-in prompt you have changed can be reset to the original. Prompts are not redacted, so do not put sensitive details in them.
+A **Prompt** puts instructions for the LLM before the record. **Summary**, **Troubleshooting** and **Handover** are included. **Edit** changes one, or saves it as a new one. **New**, shown when no prompt is selected, starts from scratch. A built-in prompt you have changed can be reset to the original. A prompt can have up to 20,000 characters. Prompts are not redacted, so do not put sensitive details in them.
 
 The format and prompt stay as you left them, for every table. Presets do not change them.
 

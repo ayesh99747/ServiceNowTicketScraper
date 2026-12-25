@@ -12,7 +12,7 @@ async function ready(popup: Popup): Promise<Popup> {
   return popup;
 }
 const open = async (extension: Extension) => ready(await extension.openPopup());
-const preview = (popup: Popup) => popup.evaluate<string>("document.querySelector('#preview').textContent");
+const preview = (popup: Popup) => popup.preview();
 const choose = (popup: Popup, scope: string) => popup.evaluate(`{ const el = document.querySelector("#scope"); el.value = "${scope}"; el.dispatchEvent(new Event("change")); }`);
 const isOffered = (popup: Popup) => popup.evaluate("!document.querySelector('#scope-row').hidden");
 const copy = async (popup: Popup) => {

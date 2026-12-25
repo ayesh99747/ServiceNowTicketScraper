@@ -48,7 +48,7 @@ test.describe("with access", () => {
       const popup = await extension.openPopup();
       await expect.poll(() => popup.text("#title")).toBe("INC0010001");
       await popup.evaluate(`{ const s = document.querySelector("#prompt"); s.value = "summary"; s.dispatchEvent(new Event("change")); }`);
-      const shown = await popup.evaluate<string>("document.querySelector('#preview').textContent");
+      const shown = await popup.preview();
       const opened = extension.context.waitForEvent("page");
       popup.evaluate(`navigator.clipboard.writeText = async () => {}; document.querySelector("[data-chat=${id}]").click()`).catch(() => {});
       const page = await opened;
@@ -117,14 +117,14 @@ const EVERYTHING_TYPED = "[...document.querySelectorAll('textarea, [contentedita
 test.describe("only into the chat that was opened", () => {
   test.use({ chats: "local" });
   /** Clicks the button for Claude in a pinned panel, which stays to hear how it ends. */
-  async function send(extension: Extension, claude: string) {
+  async function send(extension: Extension, content: string, id: "claude" | "chatgpt" = "claude") {
     await serve(extension);
-    extension.sites["claude.ai"] = () => `<!doctype html>${claude}`;
+    extension.sites[id === "claude" ? "claude.ai" : "chatgpt.com"] = () => `<!doctype html>${content}`;
     const panel = await extension.openPanel();
     await expect.poll(() => panel.text("#title")).toBe("INC0010001");
     await panel.evaluate("navigator.clipboard.writeText = async () => {}");
     const opened = extension.context.waitForEvent("page");
-    await panel.click("[data-chat=claude]");
+    await panel.click(`[data-chat=${id}]`);
     return { panel, page: await opened };
   }
   const note = "#record-to-markdown-note";
@@ -151,9 +151,34 @@ test.describe("only into the chat that was opened", () => {
     await info.attach("not-pasted", { body: await panel.screenshot(), contentType: "image/png" });
   });
 
+  const lastExports = (panel: { evaluate<T>(code: string): Promise<T> }) => panel.evaluate<string[]>("chrome.storage.session.get().then((all) => Object.keys(all).filter((key) => key.startsWith('lastExport:')))");
+  const box = (draft: string, script = "") => `${WATCH}<textarea name="prompt" style="width:500px">${draft}</textarea><script>{ const box = document.querySelector("textarea"); ${script} }</script>`;
+
+  test("does not take a draft that begins the same for the record", async ({ extension }) => {
+    // Everything up to the record itself is the same in every export with this prompt.
+    const prompt = `Look into this. ${"Give the evidence for each step. ".repeat(12)}`;
+    await serve(extension);
+    const popup = await extension.openPopup();
+    await expect.poll(() => popup.text("#title")).toBe("INC0010001");
+    await popup.evaluate(`chrome.storage.local.set({ prompts: [{ id: "own", name: "Own", text: ${JSON.stringify(prompt)} }], output: { format: "markdown", promptId: "own" } })`);
+    const draft = `# Task\n\n${prompt}\n\nAbout another record`;
+    const { panel, page } = await send(extension, box(draft), "chatgpt");
+    await expect(page.locator(note)).toContainText("already something in the chat box", { timeout: 12_000 });
+    expect(await page.locator("textarea").inputValue()).toBe(draft);
+    expect(await lastExports(panel)).toEqual([]);
+  });
+
+  test("says so when the chat box keeps only part of the record", async ({ extension }) => {
+    const { panel, page } = await send(extension, box("", "box.addEventListener('input', () => { box.value = box.value.slice(0, 600); });"), "chatgpt");
+    await expect(page.locator(note)).toContainText("does not hold exactly what was exported", { timeout: 12_000 });
+    expect((await page.locator("textarea").inputValue()).length).toBe(600);
+    await expect.poll(() => panel.text("#problems")).toContain("Pasted into ChatGPT, but its chat box does not hold exactly what was exported.");
+    expect(await lastExports(panel)).toEqual([]);
+  });
+
   test("soon gives up on a chat box that takes no paste", async ({ extension }) => {
     const { panel, page } = await send(extension, `${WATCH}<div contenteditable="true" class="ProseMirror" style="width:500px;height:40px"></div>`);
-    await expect(page.locator(note)).toContainText("did not take it. It is on your clipboard", { timeout: 15_000 });
+    await expect(page.locator(note)).toContainText("did not take it. It should be on your clipboard", { timeout: 15_000 });
     expect(await page.evaluate(EVERYTHING_TYPED)).toBe("");
     await expect.poll(() => panel.text("#problems")).toContain("its chat box did not take it");
   });

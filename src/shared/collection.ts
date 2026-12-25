@@ -6,7 +6,6 @@ import { jsonOf, stringify, VERSION } from "./json.ts";
 import { COLLECTION } from "./limits.ts";
 import { escapeInline, renderMarkdown } from "./markdown.ts";
 import { renderText } from "./plain-text.ts";
-import { readPolicy } from "./policy.ts";
 import type { TablePreferences } from "./preferences.ts";
 import type { Ledger, Redacted } from "./redact.ts";
 import { read, remove, StorageError, write } from "./storage.ts";
@@ -31,7 +30,7 @@ export interface Collected {
   doc: Omit<ExportDocument, "exportedAt" | "since"> & { exportedAt: number };
   /** What redaction did, or null if it was off. */
   redaction: { replaced: number; leftIn: number; looksForAll: boolean } | null;
-  /** The organisation's rules for redaction that it was added under. */
+  /** The organisation's rules for redaction that it was redacted under. Under other ones, it has to be added again. */
   rules: string;
 }
 
@@ -71,9 +70,6 @@ export function collect(collection: Collection, { identity, prefs, selection, re
     records: isNew ? [...collection.records, added] : collection.records.map((earlier) => (earlier.key === key ? added : earlier)),
   };
 }
-
-/** What the organisation says about redaction, as a fingerprint. A record added under other rules has to be added again. */
-export const currentRules = async () => digest(JSON.stringify((await readPolicy("redaction")) ?? null));
 
 const RELATION = "Collected one by one by the user. That they are together does not say whether or how they are related";
 const AGE = "Each record is as it was at its own export time, so one may have changed since";

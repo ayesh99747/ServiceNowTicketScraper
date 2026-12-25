@@ -1,6 +1,6 @@
 import { type Extension, expect, type Popup, test } from "./extension.ts";
 
-const preview = (popup: Popup) => popup.evaluate<string>("document.querySelector('#preview').textContent");
+const preview = (popup: Popup) => popup.preview();
 const get = <T = boolean>(popup: Popup, id: string, property: string) => popup.evaluate<T>(`document.querySelector(${JSON.stringify(id)}).${property}`);
 async function open(extension: Extension, panel = false): Promise<Popup> {
   await extension.page.goto(`${extension.url}/incident.do`);
@@ -155,23 +155,28 @@ test("the preview is collapsed until the user, or something that needs it, opens
   await expect.poll(() => popup.text("#title")).toBe("INC0010001");
   const isShown = () => popup.evaluate<boolean>("document.querySelector('#preview').checkVisibility()");
   const toggle = () => popup.click("#preview-toggle");
-  expect(await isShown()).toBe(false);
+  /** Without opening it, unlike `popup.preview`. */
+  const written = () => get<string>(popup, "#preview", "textContent");
+  expect([await isShown(), await written()]).toEqual([false, ""]);
   expect(await popup.evaluate("['#copy', '[data-chat=claude]'].every((el) => document.querySelector(el).checkVisibility())")).toBe(true);
   await info.attach("collapsed", { body: await popup.screenshot(), contentType: "image/png" });
   // Copies the whole export all the same.
   await popup.evaluate("navigator.clipboard.writeText = async (text) => void (window.copied = text)");
   await popup.click("#copy");
   await expect.poll(() => popup.evaluate("window.copied")).toContain("INC0010001");
+  expect(await written()).toBe("");
   await toggle();
+  expect(await written()).toBe(await popup.evaluate("window.copied"));
   expect([await isShown(), await popup.evaluate("document.querySelector('#preview-toggle').ariaExpanded")]).toEqual([true, "true"]);
   await info.attach("expanded", { body: await popup.screenshot(), contentType: "image/png" });
   await toggle();
-  expect(await isShown()).toBe(false);
+  expect([await isShown(), await written()]).toEqual([false, ""]);
 
   await popup.click("#redact");
   await info.attach("collapsed-redacting", { body: await popup.screenshot(), contentType: "image/png" });
   await popup.click("#findings .locate");
   expect(await isShown()).toBe(true);
+  expect(await popup.evaluate("document.querySelectorAll('#preview .located').length")).toBe(1);
   await toggle();
   await popup.click("#only-redacted");
   expect(await isShown()).toBe(true);

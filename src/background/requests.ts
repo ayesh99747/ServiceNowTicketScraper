@@ -67,7 +67,7 @@ export const tabClosed = (tabId: number) => forgetLast(tabId);
 async function start(chat: Chat, request: ChatRequest): Promise<void> {
   const stop = new AbortController();
   underWay.set(request.id, { request, stop });
-  const outcome = await deliver(chat, request, stop.signal);
+  const outcome = await deliver(chat, request, stop.signal, async () => !!(await chatFor(request)));
   underWay.delete(request.id);
   if (outcome === "pasted") await keepLast(request);
   tell(request.id, outcome);
@@ -85,7 +85,7 @@ const isExpired = ({ since }: Waiting) => Date.now() - since >= CHAT.waitForAcce
 async function review(): Promise<void> {
   for (const waiting of await allWaiting()) {
     const chat = await chatFor(waiting);
-    if (!chat) await drop(waiting, "cancelled");
+    if (!chat) await drop(waiting, "disallowed");
     else if (isExpired(waiting)) await drop(waiting, "expired");
     else if (await hasAccess(chat)) {
       await remove("session", keyOf(waiting));
@@ -113,6 +113,13 @@ export const accept = (request: ChatRequest) =>
   });
 
 export const accessGiven = () => inTurn(review);
+
+/** Ends what is no longer allowed. If the policy cannot be read, nothing is pasted until it can be. */
+export const policyChanged = () =>
+  inTurn(async () => {
+    for (const { request, stop } of underWay.values()) if (!(await chatFor(request))) stop.abort("disallowed" satisfies ChatOutcome);
+    await review();
+  });
 
 /** Runs at the time limit itself, whether or not the user ever answers. */
 export const timeIsUp = (alarm: string) =>

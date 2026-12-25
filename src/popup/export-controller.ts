@@ -11,7 +11,7 @@ import { allPrompts, loadOutput, type OutputSettings, type Prompt, saveOutput, s
 import { suggestFields, withPolicy } from "../shared/redact.ts";
 import { estimateTokens } from "../shared/tokens.ts";
 import { renderActivity } from "./activity-panel.ts";
-import { renderChats } from "./chat-bar.ts";
+import { canOpen, renderChats } from "./chat-bar.ts";
 import { $ } from "./dom.ts";
 import { summarize, summarizeCollection } from "./export-summary.ts";
 import { chosenRecords, collectionState, renderComparison, renderList } from "./collection-panel.ts";
@@ -74,6 +74,7 @@ export function renderOutput(): void {
     summary: summarize({ doc: draft, record: redacted.record, redaction: enabled ? { replaced, leftIn: findings.length - replaced, looksForAll } : null, tokens }),
     workNotes,
   });
+  $("collect").title = canExport() ? "Keeps this record in memory, as it would be exported now, to compare or export with others" : "Keeps this record in memory, to compare with others only. Your organisation does not allow records of this table to be copied or opened in an AI chat.";
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
   $("size").textContent = `${exported.length.toLocaleString()} characters, ~${tokens.toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
   setStatus("");
@@ -150,6 +151,9 @@ function showScope(scope: Scope, last: LastExport | null, isEmpty: boolean): voi
 /** Of whatever is on show. */
 const tablesShown = () => (isCollecting() ? chosenRecords().map(({ doc }) => doc.table) : session.current ? [session.current.record.table] : []);
 const canCopy = () => tablesShown().length > 0 && tablesShown().every((table) => isCopyable(table, uncopyable));
+
+/** Whether there is any way out for what is on show. Without one, a record can still be compared. */
+export const canExport = () => canCopy() || canOpen();
 
 /** The export with the time of now, and what to remember of it once it was used. Null when there is nothing to export. */
 export function exportNow(): { text: string; last: LastExport | null } | null {

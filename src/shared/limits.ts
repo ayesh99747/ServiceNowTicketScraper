@@ -29,6 +29,8 @@ export const CHAT = {
   poll: 400,
   /** Before a note on the page says what it is waiting for, and offers to cancel. */
   explainAfter: 4 * SECOND,
+  /** Before showing it again on the same page, in case the page removed it. */
+  explainAgain: 5 * SECOND,
   noteStays: 12 * SECOND,
   /** Long enough to sign in. The README says so too. */
   giveUp: 2 * MINUTE,

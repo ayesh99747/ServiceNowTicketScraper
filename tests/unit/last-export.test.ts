@@ -4,7 +4,7 @@ import { RecordSession, type TableSettings } from "../../src/popup/record-sessio
 import { noNarrowing, selectEntries } from "../../src/shared/activity-filter.ts";
 import { buildExport, describeExport } from "../../src/shared/export.ts";
 import { renderJson } from "../../src/shared/json.ts";
-import { changesSince, isOf, type LastExport, remember, type Scope } from "../../src/shared/last-export.ts";
+import { changesSince, isOf, type LastExport, markOf, remember, type Scope } from "../../src/shared/last-export.ts";
 import { defaultPreferences, type TablePreferences } from "../../src/shared/preferences.ts";
 import { defaultRedaction, noPolicy, redactRecord } from "../../src/shared/redact.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
@@ -119,4 +119,11 @@ test("changes stay on show after they were exported, until the record changes", 
   assert.equal(session.scope, "all");
   session.leave();
   assert.equal(session.last, null);
+});
+
+test("a new entry is new even if it says the same as one that is gone", () => {
+  const one = (id: string, text = "Any news?") => record({}, [comment(text, { id, timestamp: "2m ago" })]);
+  const last = sent(one("a"));
+  assert.deepEqual([one("a"), one("b"), one("a", "Any news today?")].map((now) => holds(doc(now, last))[1]), [[], ["Any news?"], ["Any news today?"]]);
+  assert.notEqual(markOf(one("a")), markOf(one("b")));
 });

@@ -44,6 +44,8 @@ export class Popup {
   }
   text = (selector: string) => this.evaluate<string>(`document.querySelector(${JSON.stringify(selector)}).innerText`);
   click = (selector: string) => this.evaluate<void>(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  /** The text of the preview, which is only written while it is open. Opens it if need be. */
+  preview = () => this.evaluate<string>("if (document.querySelector('#preview-body').hidden) document.querySelector('#preview-toggle').click(); document.querySelector('#preview').textContent");
   async screenshot(): Promise<Buffer> {
     return Buffer.from((await this.#send("Page.captureScreenshot", { format: "png" })).data, "base64");
   }

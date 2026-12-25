@@ -33,8 +33,11 @@ export const isChat = (url: string): boolean => {
   return CHATS.some(({ origins }) => origins.some((origin) => new URL(origin.slice(0, -1)).hostname === hostname));
 };
 
-/** How a request ended. `cancelled` includes being replaced by a newer one. */
-export type ChatOutcome = "pasted" | "occupied" | "moved" | "closed" | "timed-out" | "refused" | "not-opened" | "cancelled" | "expired";
+/**
+ * How a request ended. `cancelled` includes being replaced by a newer one. `disallowed` is by the
+ * organisation. `unconfirmed` means that something was pasted, but the box does not hold all of it as it was.
+ */
+export type ChatOutcome = "pasted" | "unconfirmed" | "disallowed" | "occupied" | "moved" | "closed" | "timed-out" | "refused" | "not-opened" | "cancelled" | "expired";
 
 export interface ChatRequest {
   id: string;
@@ -42,7 +45,7 @@ export interface ChatRequest {
   /** The tab the record is from. */
   tabId: number;
   text: string;
-  /** Whether the text is on the clipboard too, which the organisation can rule out. */
+  /** Whether the text was put on the clipboard too, which the organisation can rule out. Sent before it is known to have worked. */
   copied: boolean;
   facts: PasteFacts;
   /** Becomes the tab's last export once the text was pasted, and not if it never was. Null for a collection. */

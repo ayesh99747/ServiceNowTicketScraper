@@ -68,11 +68,11 @@ test("cancels, keeps what was loaded, puts the page back and can go on", async (
   await extension.page.waitForTimeout(800); // Long enough to notice it carrying on.
   expect(await scrollTop(extension)).toBe(37);
   expect(await loadedFields(popup)).toBe(kept);
-  expect(await popup.evaluate("document.querySelector('#preview').textContent")).toContain("- Completeness: Partial");
+  expect(await popup.preview()).toContain("- Completeness: Partial");
 
   await popup.click("#load-rest");
   await expect.poll(() => popup.evaluate("document.querySelector('#load-cancel').textContent + document.querySelector('#load-cancel').disabled")).toBe("Cancelfalse");
-  await expect.poll(() => popup.evaluate("document.querySelector('#preview').textContent"), { timeout: 12_000 }).toContain("- Completeness: No gaps detected");
+  await expect.poll(() => popup.preview(), { timeout: 12_000 }).toContain("- Completeness: No gaps detected");
   await expect.poll(() => visible(popup, "#loading")).toBe(false);
   expect(await visible(popup, "#notice")).toBe(false); // Nor does it still say it was cancelled.
 });

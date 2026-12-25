@@ -1,5 +1,5 @@
 import type { CancelChatMessage, OpenChatMessage } from "../shared/chats.ts";
-import { accept, accessGiven, cancel, tabClosed, timeIsUp } from "./requests.ts";
+import { accept, accessGiven, cancel, policyChanged, tabClosed, timeIsUp } from "./requests.ts";
 
 /** Runs while a record is on its way to a chat, and to tidy up when a tab closes. Everything else happens in the popup and the page. */
 
@@ -14,6 +14,9 @@ chrome.runtime.onMessage.addListener((message: OpenChatMessage | CancelChatMessa
 });
 chrome.permissions.onAdded.addListener(() => {
   accessGiven().catch((error) => console.error(error));
+});
+chrome.storage.managed.onChanged?.addListener(() => {
+  policyChanged().catch((error) => console.error(error));
 });
 chrome.alarms.onAlarm.addListener(({ name }) => {
   timeIsUp(name).catch((error) => console.error(error));

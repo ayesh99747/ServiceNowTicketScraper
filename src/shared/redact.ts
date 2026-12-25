@@ -252,8 +252,14 @@ export interface RedactionPolicy {
   enforced: boolean;
   /** With `enforced`, whether users may still leave in a value they reviewed. */
   allowExceptions: boolean;
+  /** Tells this policy from any other. */
+  rules: string;
 }
-export const noPolicy = (): RedactionPolicy => ({ patterns: [], domains: [], sensitiveFields: new Set(), suggestions: [], enforced: false, allowExceptions: false });
+/** A policy as a fingerprint. */
+const rulesOf = (given: unknown) => digest(JSON.stringify(given ?? null));
+/** What the organisation says now, to compare with the `rules` something was redacted under. */
+export const currentRules = async () => rulesOf(await readPolicy("redaction"));
+export const noPolicy = (): RedactionPolicy => ({ patterns: [], domains: [], sensitiveFields: new Set(), suggestions: [], enforced: false, allowExceptions: false, rules: rulesOf(null) });
 export const canLeaveIn = ({ enforced, allowExceptions }: RedactionPolicy) => !enforced || allowExceptions;
 
 export const withPolicy = (settings: RedactionSettings, policy: RedactionPolicy): RedactionSettings => ({
@@ -268,7 +274,8 @@ export async function loadRedaction(place: Place): Promise<{ settings: Redaction
   const stored = await read<Record<string, unknown>>("local", SETTINGS_KEY);
   const sensitive = await loadSetting<string[]>("sensitive", place);
   const saved = stored[SETTINGS_KEY] as Partial<RedactionSettings> | undefined;
-  const given = propertiesOf(await readPolicy("redaction"));
+  const raw = await readPolicy("redaction");
+  const given = propertiesOf(raw);
   // Only where the user starts from: once they change a redaction setting, theirs counts.
   const defaults = { ...defaultRedaction(), enabled: given["enabled"] === true };
   const marked = listOf(given["sensitiveFields"]).map(propertiesOf).filter((entry) => String(entry["table"]).toLowerCase() === place.table);
@@ -280,6 +287,7 @@ export async function loadRedaction(place: Place): Promise<{ settings: Redaction
       suggestions: parseFieldNames(textsOf(given["suggestedFields"]).join("\n")),
       enforced: given["enforced"] === true,
       allowExceptions: given["allowExceptions"] === true,
+      rules: rulesOf(raw),
     },
     settings: { ...defaults, ...saved, kinds: { ...defaults.kinds, ...saved?.kinds } },
     sensitiveFields: new Set(sensitive.value),

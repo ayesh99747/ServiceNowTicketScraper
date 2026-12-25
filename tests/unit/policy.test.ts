@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { allPrompts, loadOutput, savePrompts } from "../../src/shared/prompts.ts";
-import { loadRedaction, withPolicy } from "../../src/shared/redact.ts";
+import { loadAiPolicy } from "../../src/shared/ai-policy.ts";
+import { currentRules, loadRedaction, withPolicy } from "../../src/shared/redact.ts";
 
 const original = globalThis.chrome;
 afterEach(() => void (globalThis.chrome = original));
@@ -43,4 +44,21 @@ test("offers the organisation's prompts, and never saves them as the user's", as
   assert.deepEqual(allPrompts(saved).slice(-2).map(({ name, managed }) => [name, managed]), [["RCA", true], ["Mine", undefined]]);
   await savePrompts(saved);
   assert.deepEqual(local["prompts"], [own]);
+});
+test("takes only Chrome's own word for it that there are no policies", async () => {
+  stub(null);
+  assert.equal((await loadAiPolicy()).chats.length, 4);
+  for (const message of ["The storage service is not available", "Managed storage is temporarily not available in this instance of Chrome", "Operation not supported"]) {
+    globalThis.chrome = { storage: { managed: { get: async () => Promise.reject(new Error(message)) } } } as unknown as typeof chrome;
+    await assert.rejects(loadAiPolicy(), /could not be read/, message);
+  }
+});
+test("knows which policy it redacts under", async () => {
+  stub({ redaction });
+  const { policy } = await loadRedaction({ table: "incident" });
+  assert.equal(policy.rules, await currentRules());
+  stub({ redaction: { ...redaction, enforced: true } });
+  assert.notEqual(policy.rules, await currentRules());
+  stub({});
+  assert.equal((await loadRedaction({ table: "incident" })).policy.rules, await currentRules());
 });
