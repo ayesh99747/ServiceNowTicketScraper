@@ -46,6 +46,9 @@ export const SAVED = {
   fieldsPerPreset: 2000,
 };
 
+/** Records put together. Chrome gives everything held in memory about 10 MB, which this must share. */
+export const COLLECTION = { size: 3_000_000 };
+
 /** Shortest text to act on. Anything less would match half the record. */
 export const REDACTION = {
   idFormat: 3,

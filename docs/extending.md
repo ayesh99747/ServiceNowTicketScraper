@@ -23,6 +23,8 @@ The popup, in `src/popup`, is split by responsibility:
 | `preferences-controller.ts` | Applies and saves choices: fields, options, activity and redaction |
 | `preset-controller.ts` | Saves, applies, imports and exports presets |
 | `export-controller.ts` | Writes the export, shows it and copies it |
+| `collection-controller.ts` | Adds records to the collection of an instance, and changes what is in it |
+| `view.ts` | Which part is on show: the record, a message or the collection |
 | `problems.ts` | Tells the user when something went wrong |
 | `*-panel.ts`, `*-bar.ts`, `field-list.ts`, `privacy-intro.ts` | Draw one part of the window each, and report what the user does |
 
@@ -62,6 +64,10 @@ Record text must never be able to pass for the export's own structure, and place
 ## Exporting only changes
 
 `src/shared/last-export.ts` turns what was exported into fingerprints, and later says which parts are not among them. It works on the record as read, before redaction. Anything new in an export that can change over time needs a fingerprint there and a filter in `buildExport`, or it will be repeated or, worse, silently missing. When in doubt, count something as changed. The record's text must never be part of what is stored.
+
+## The collection
+
+`src/shared/collection.ts` holds each record as the `ExportDocument` it would have been exported as, already filtered and redacted, and never the `RecordSnapshot`. A field added to `ExportDocument` must therefore survive JSON, or be converted as `exportedAt` is. The collection borrows the record's frame in the popup: `record-only` and `collection-only` in `popup.html` say what differs, and `renderOutput` and `exportNow` serve whichever is on show. Anything that decides what may leave must hold for every record in it, as `PasteFacts` does.
 
 ## Add something to detect
 

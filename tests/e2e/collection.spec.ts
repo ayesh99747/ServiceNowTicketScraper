@@ -1,0 +1,200 @@
+import { type Extension, expect, type Popup, test } from "./extension.ts";
+
+test.use({ chats: "local" });
+
+const hidden = (popup: Popup, selector: string) => popup.evaluate<boolean>(`!document.querySelector(${JSON.stringify(selector)}).checkVisibility()`);
+const preview = (popup: Popup) => popup.evaluate<string>("document.querySelector('#preview').textContent");
+const shows = (popup: Popup, title: string) => expect.poll(() => popup.text("#title")).toBe(title);
+async function visit(extension: Extension, path: string, title: string): Promise<Popup> {
+  await extension.page.goto(`${extension.url}${path}`);
+  const popup = await extension.openPopup();
+  await shows(popup, title);
+  await popup.evaluate("navigator.clipboard.writeText = async (text) => void (window.copied = text)");
+  return popup;
+}
+async function add(popup: Popup, count: number): Promise<void> {
+  await popup.click("#collect");
+  await expect.poll(() => popup.text("header.record-only .open-collection")).toBe(`Collection (${count})`);
+}
+const open = async (popup: Popup) => {
+  await popup.click("header.record-only .open-collection");
+  await expect.poll(() => hidden(popup, "#collection-list")).toBe(false);
+};
+test("collects records the user opens, to compare and export together", async ({ extension }, info) => {
+  let popup = await visit(extension, "/incident.do", "INC0010001");
+  expect(await hidden(popup, "header.record-only .open-collection")).toBe(true);
+  await add(popup, 1);
+  expect(await popup.text("#status")).toBe("Added to the collection");
+  expect(await popup.text("#collect")).toBe("Update in collection");
+  await add(popup, 1);
+  popup = await visit(extension, "/problem.do", "PRB001");
+  expect(await popup.text("#collect")).toBe("Add to collection");
+  await add(popup, 2);
+  popup = await visit(extension, "/change_request.do", "CHG001");
+  await add(popup, 3);
+  // Nothing of it is saved to disk.
+  expect(await popup.evaluate("chrome.storage.local.get().then(JSON.stringify)")).not.toMatch(/INC0010001|PRB001|Abel/);
+
+  await open(popup);
+  expect(await popup.evaluate("[...document.querySelectorAll('#collection-list b')].map((el) => el.textContent)")).toEqual(["INC0010001", "PRB001", "CHG001"]);
+  expect(await popup.text("#collection-total")).toMatch(/^3 records, ~[\d,]+ tokens together$/);
+  expect(await popup.text("#field-count")).toBe("3 of 3 records");
+  for (const selector of [".choices", ".redaction", "#title", "#collect"]) expect(await hidden(popup, selector)).toBe(true);
+  expect(await preview(popup)).toMatch(/# Record 1 of 3: Incident INC0010001\n[^]*# Record 2 of 3: Problem PRB001\n[^]*# Record 3 of 3: Change Request CHG001\n/);
+  await info.attach("collection", { body: await popup.screenshot(), contentType: "image/png" });
+  await popup.click("#copy");
+  await expect.poll(() => popup.text("#status")).toBe("Copied to clipboard");
+  expect(await popup.evaluate("window.copied")).toBe(await preview(popup));
+
+  await popup.click("#collection-compare");
+  for (const selector of ["#preview", "#copy", "#chats", "#format"]) expect(await hidden(popup, selector)).toBe(true);
+  expect(await popup.text("#comparison")).toMatch(/^These records have no fields in common\. \d+ fields/); // But for the number, which says nothing.
+
+  // What is unticked is remembered, and comparing takes two.
+  await popup.click("#collection-list li:nth-child(2) input");
+  await expect.poll(() => popup.text("#collection-total")).toMatch(/^2 records/);
+  await popup.click("#collection-list li:nth-child(3) input");
+  await expect.poll(() => popup.text("#comparison")).toBe("Select at least two records to compare.");
+  await popup.click("#collection-close");
+  expect(await popup.text("#title")).toBe("CHG001");
+  expect(await preview(popup)).toContain("# Change Request CHG001");
+  // Copying them together was not an export of this record alone.
+  expect(await hidden(popup, "#scope-row")).toBe(true);
+  popup = await extension.openPopup();
+  await shows(popup, "CHG001");
+  await expect.poll(() => popup.text("header.record-only .open-collection")).toBe("Collection (3)");
+  await open(popup);
+  expect(await popup.text("#field-count")).toBe("1 of 3 records");
+  await popup.click("#collection-list li:nth-child(1) input");
+  await expect.poll(() => popup.text("#collection-total")).toBe("Nothing selected");
+  expect(await popup.evaluate("document.querySelector('#copy').disabled")).toBe(true);
+  expect([await hidden(popup, "#chats"), await hidden(popup, "#copy-reason")]).toEqual([true, true]);
+
+  await popup.click("#collection-list li:nth-child(1) button");
+  await expect.poll(() => popup.text("#field-count")).toBe("0 of 2 records");
+  await popup.click("#collection-clear");
+  expect(await popup.text("#collection-clear")).toBe("Confirm: remove all");
+  await popup.click("#collection-clear");
+  await expect.poll(() => popup.text("#title")).toBe("CHG001");
+  expect(await hidden(popup, "header.record-only .open-collection")).toBe(true);
+  expect(await popup.evaluate("chrome.storage.session.get().then((all) => Object.keys(all).filter((key) => key.startsWith('collection:')))")).toEqual([]);
+});
+
+test("shows what similar records have in common", async ({ extension }, info) => {
+  await add(await visit(extension, "/incident.do", "INC0010001"), 1);
+  for (const [i, caller] of [[2, "Beth Anglin"], [3, "Abel Tuter"]] as const) {
+    await extension.page.goto(`${extension.url}/incident.do`);
+    await extension.page.evaluate(({ number, name }) => {
+      const set = (id: string, value: string) => ((document.getElementById(id) as HTMLInputElement).value = value);
+      set("sys_uniqueValue", number.slice(-1).repeat(32));
+      for (const id of ["sys_displayValue", "incident.number", "sys_readonly.incident.number"]) set(id, number);
+      set("sys_display.incident.caller_id", name);
+    }, { number: `INC001000${i}`, name: caller });
+    const popup = await extension.openPopup();
+    await shows(popup, `INC001000${i}`);
+    await add(popup, i);
+    if (i < 3) continue;
+    await open(popup);
+    await popup.click("#collection-compare");
+    expect(await popup.evaluate("[...document.querySelectorAll('#comparison thead th')].map((el) => el.textContent)")).toEqual(["Field", "INC0010001 Incident", "INC0010002 Incident", "INC0010003 Incident"]);
+    expect(await popup.evaluate("[...document.querySelectorAll('#comparison .group')].map((el) => el.textContent.replace(/ \\(.*/, ''))")).toEqual(["The same in every record", "Shared by some"]);
+    expect(await popup.evaluate("[...document.querySelectorAll('#comparison tbody:last-of-type tr:last-child > *')].map((el) => `${el.textContent}${el.className ? '*' : ''}`)")).toEqual(["Caller", "Abel Tuter*", "Beth Anglin", "Abel Tuter*"]);
+    await info.attach("comparison", { body: await popup.screenshot(), contentType: "image/png" });
+  }
+});
+
+test("each instance has its own, and it stays open while the page changes", async ({ extension }, info) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  const panel = await extension.openPanel();
+  await shows(panel, "INC0010001");
+  await add(panel, 1);
+  await extension.page.goto(`${extension.url}/problem.do`);
+  await shows(panel, "PRB001");
+  await add(panel, 2);
+  await open(panel);
+  await info.attach("collection-panel", { body: await panel.screenshot(), contentType: "image/png" });
+  // To a list, which has no record, and to another record.
+  await extension.page.goto(`${extension.url}/incident_list.do`);
+  await expect.poll(() => panel.evaluate("document.querySelector('#message-title').textContent")).toBe("No record found on this page");
+  expect(await panel.text("#field-count")).toBe("2 of 2 records");
+  expect(await preview(panel)).toContain("Record 2 of 2: Problem PRB001");
+  await panel.click("#collection-close");
+  expect(await hidden(panel, "#message .open-collection")).toBe(false);
+  await panel.click("#message .open-collection");
+  await expect.poll(() => panel.text("#field-count")).toBe("2 of 2 records");
+  // To another instance.
+  await extension.page.goto(`${extension.url.replace("localhost", "dev.localhost")}/incident.do`);
+  await extension.clickIcon();
+  await shows(panel, "INC0010001");
+  expect(await hidden(panel, "#collection-list")).toBe(true);
+  expect(await hidden(panel, "header.record-only .open-collection")).toBe(true);
+  expect(await panel.text("#collect")).toBe("Add to collection");
+});
+
+test("goes to a chat as one, and is asked about as one", async ({ extension }, info) => {
+  extension.sites["claude.ai"] = () => `<!doctype html><div contenteditable="true" class="ProseMirror" style="width:500px;min-height:40px"></div><script>
+    document.querySelector("div").addEventListener("paste", (event) => { event.preventDefault(); event.currentTarget.append(event.clipboardData.getData("text/plain")); });</script>`;
+  await add(await visit(extension, "/incident.do", "INC0010001"), 1);
+  const popup = await visit(extension, "/problem.do", "PRB001");
+  await add(popup, 2);
+  await open(popup);
+  await popup.click("#chats-confirm");
+  await popup.click("[data-chat=claude]");
+  await expect.poll(() => popup.text("#review-record")).toBe("2 records: Incident INC0010001, Problem PRB001");
+  expect(await popup.text("#review-checks")).toContain("Internal work notes included, in 1 of 2 records");
+  await info.attach("collection-review", { body: await popup.screenshot(), contentType: "image/png" });
+  const opened = extension.context.waitForEvent("page");
+  await popup.click("#review-agree");
+  const chat = (await opened).locator(".ProseMirror");
+  await expect(chat).toContainText("Record 1 of 2: Incident INC0010001");
+  await expect(chat).toContainText("Record 2 of 2: Problem PRB001");
+});
+
+test("the organisation's rules hold for every record in it", async ({ extension }, info) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  const panel = await extension.openPanel();
+  await shows(panel, "INC0010001");
+  await add(panel, 1);
+  await extension.page.goto(`${extension.url}/problem.do`);
+  await shows(panel, "PRB001");
+  await add(panel, 2);
+  await open(panel);
+  // As in ai-policy.spec.ts, this stands in for a real policy.
+  let marks = 0;
+  const apply = async (policy: object) => {
+    const mark = `Mark ${++marks}`;
+    await panel.evaluate(`{ const policy = ${JSON.stringify({ ...policy, prompts: [{ name: mark, text: "x" }] })}; chrome.storage.managed.get = async (name) => policy; document.hasFocus = () => false; chrome.storage.local.set({ other: Math.random() }); }`);
+    await expect.poll(() => panel.evaluate(`[...document.querySelector("#prompt").options].some((o) => o.text.includes("${mark}"))`)).toBe(true);
+    await panel.evaluate("document.hasFocus = () => true");
+  };
+  const reason = () => panel.evaluate("document.querySelector('#chats-reason').hidden ? '' : document.querySelector('#chats-reason-text').textContent");
+
+  // The record on screen is a problem, which is allowed. The other one is not.
+  await apply({ aiProviders: { blockedTables: ["incident"] }, copy: { blockedTables: ["incident"] } });
+  await expect.poll(reason).toBe("Your organisation does not allow some of these records to be opened in an AI chat.");
+  expect(await panel.evaluate("document.querySelector('#copy').disabled")).toBe(true);
+  expect(await panel.text("#copy-reason")).toBe("Your organisation does not allow some of these records to be copied.");
+  await panel.click("#collection-list li:nth-child(1) input");
+  await expect.poll(reason).toBe("");
+  expect(await panel.evaluate("document.querySelector('#copy').disabled")).toBe(false);
+  await panel.click("#collection-list li:nth-child(1) input");
+  await expect.poll(() => panel.text("#field-count")).toBe("2 of 2 records");
+
+  await apply({ aiProviders: { requireRedaction: true } });
+  await expect.poll(reason).toContain("Your organisation requires redaction of everything it looks for in every record.");
+  expect([await panel.evaluate("document.querySelector('[data-chat=claude]').disabled"), await hidden(panel, "#chats-turn-on")]).toEqual([true, true]);
+
+  await apply({ redaction: { enforced: true } });
+  await expect.poll(() => panel.text("#collection-total")).toBe("Nothing selected");
+  expect(await panel.text("#collection-list")).toContain("Your organisation's redaction rules have changed.");
+  expect(await preview(panel)).toBe("");
+  expect(await panel.evaluate("document.querySelector('#copy').disabled && document.querySelector('#collection-list input').disabled")).toBe(true);
+  await info.attach("collection-rules", { body: await panel.screenshot(), contentType: "image/png" });
+  // Adding it again puts it right.
+  await panel.click("#collection-close");
+  await panel.click("#collect");
+  await expect.poll(() => panel.text("#status")).toBe("Added to the collection");
+  await open(panel);
+  expect(await panel.text("#field-count")).toBe("1 of 2 records");
+  expect(await preview(panel)).toContain("Redaction: On for every record");
+});

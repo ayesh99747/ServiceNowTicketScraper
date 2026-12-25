@@ -5,7 +5,7 @@ import { loadPins } from "../shared/field-tools.ts";
 import type { Place } from "../shared/instances.ts";
 import { loadPreferences, type TablePreferences } from "../shared/preferences.ts";
 import { loadPresets, type Preset, refresh } from "../shared/presets.ts";
-import { canLeaveIn, loadRedaction, type Redacted, redactRecord, type RedactionPolicy, type RedactionSettings, Search, withPolicy } from "../shared/redact.ts";
+import { canLeaveIn, type Ledger, loadRedaction, type Redacted, redactRecord, type RedactionPolicy, type RedactionSettings, Search, withPolicy } from "../shared/redact.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
 
 /** What the user and their organisation chose for one table on one instance. Never changed in place. */
@@ -211,6 +211,12 @@ export class RecordSession {
       this.#redacted = { from, result: redactRecord(record, withPolicy(redaction, policy), marked, kept, this.#search, last) };
     }
     return this.#redacted!.result;
+  }
+
+  /** Redacts the record as it is now, for a text of its own with its own placeholders. */
+  redactor({ record, redaction, sensitiveFields, policy }: Current): (ledger: Ledger) => Redacted {
+    const kept = canLeaveIn(policy) ? this.#kept : new Set<string>();
+    return (ledger) => redactRecord(record, withPolicy(redaction, policy), new Set([...sensitiveFields, ...policy.sensitiveFields]), kept, undefined, ledger);
   }
 
   /** What was worked out from the record, before and after redaction. Nothing is lost but time. */

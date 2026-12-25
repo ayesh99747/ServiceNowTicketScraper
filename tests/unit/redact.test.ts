@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { buildExport } from "../../src/shared/export.ts";
 import { renderMarkdown } from "../../src/shared/markdown.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
-import { findingsIn } from "../../src/popup/redaction-panel.ts";
+import { findingsIn } from "../../src/shared/findings.ts";
 import { canLeaveIn, defaultRedaction, noPolicy, parseDomains, parseFieldNames, parsePatterns, redactRecord, Search, suggestFields, withPolicy } from "../../src/shared/redact.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 

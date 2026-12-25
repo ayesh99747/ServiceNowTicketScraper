@@ -15,10 +15,11 @@ export interface AiPolicy {
   blockedTables: string[];
 }
 
-/** What the policy goes by. Holds nothing of the record but the name of its table. */
+/** What the policy goes by. Holds nothing of the records but the names of their tables. */
 export interface PasteFacts {
-  table: string;
-  /** Redaction is on, for every kind of value. */
+  /** Of every record in the text. */
+  tables: string[];
+  /** Redaction is on, for every kind of value and every record. */
   redacted: boolean;
   privacy: boolean;
   /** How many internal work notes the text holds. */
@@ -54,9 +55,9 @@ export interface Obstacles {
 }
 
 /** The one place that decides. The popup asks it what to show, and the background script asks again before it opens a chat. */
-export function obstacles(policy: AiPolicy, { table, redacted, privacy, workNotes, reviewed }: PasteFacts): Obstacles {
+export function obstacles(policy: AiPolicy, { tables, redacted, privacy, workNotes, reviewed }: PasteFacts): Obstacles {
   return {
-    table: hasTable(policy.blockedTables, table),
+    table: tables.some((table) => hasTable(policy.blockedTables, table)),
     redaction: policy.requireRedaction && !redacted,
     privacy: policy.requirePrivacyMode && !privacy,
     review: !reviewed && (policy.confirmBeforePaste || (policy.reviewWorkNotes && workNotes > 0)),

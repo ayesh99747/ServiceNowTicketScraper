@@ -1,3 +1,4 @@
+import type { Collected } from "../shared/collection.ts";
 import type { ExportDocument } from "../shared/export.ts";
 import type { ActivityKind, RecordSnapshot } from "../shared/types.ts";
 
@@ -27,14 +28,18 @@ export interface Described {
   tokens: number;
 }
 
-export function summarize({ doc, record, redaction, tokens }: Described): ExportSummary {
-  const number = (count: number, one: string, many = `${one}s`) => ({ count, of: count === 1 ? one : many });
-  const counts = [
-    number(doc.fields.length, "field"),
-    ...KINDS.map(([kind, one, many]) => number(doc.entries.filter((entry) => entry.kind === kind).length, one, many)).filter(({ count }) => count),
-    ...(doc.attachments.length ? [number(doc.attachments.length, "attachment name")] : []),
-  ];
+const number = (count: number, one: string, many = `${one}s`) => ({ count, of: count === 1 ? one : many });
 
+function countsOf(docs: Pick<ExportDocument, "fields" | "entries" | "attachments">[]): ExportSummary["counts"] {
+  const files = docs.reduce((sum, { attachments }) => sum + attachments.length, 0);
+  return [
+    number(docs.reduce((sum, { fields }) => sum + fields.length, 0), "field"),
+    ...KINDS.map(([kind, one, many]) => number(docs.reduce((sum, { entries }) => sum + entries.filter((entry) => entry.kind === kind).length, 0), one, many)).filter(({ count }) => count),
+    ...(files ? [number(files, "attachment name")] : []),
+  ];
+}
+
+export function summarize({ doc, record, redaction, tokens }: Described): ExportSummary {
   const checks: ExportSummary["checks"] = [];
   const fine = (text: string) => checks.push({ text, isFine: true });
   const warn = (text: string) => checks.push({ text, isFine: false });
@@ -55,5 +60,25 @@ export function summarize({ doc, record, redaction, tokens }: Described): Export
   if (unread) warn(`${unread} ${unread === 1 ? "field" : "fields"} not loaded`);
   if (doc.wantsActivity && (record.activity.incomplete || doc.activityCounts?.notLoaded || doc.activityCounts?.more)) warn("Activity history incomplete");
 
-  return { title: [record.tableLabel, record.displayValue].filter(Boolean).join(" "), counts, checks, tokens };
+  return { title: [record.tableLabel, record.displayValue].filter(Boolean).join(" "), counts: countsOf([doc]), checks, tokens };
+}
+
+/** Says for how many records something holds, since one that differs is easily missed among the others. */
+export function summarizeCollection(records: Pick<Collected, "doc" | "redaction">[], tokens: number): ExportSummary {
+  const checks: ExportSummary["checks"] = [];
+  const all = records.length;
+  const say = (count: number, text: string, isFine = false) => count && checks.push({ text: count === all ? text : `${text}, in ${count} of ${all} records`, isFine });
+  const redactions = records.map(({ redaction }) => redaction);
+  const sum = (of: "replaced" | "leftIn") => redactions.reduce((total, redaction) => total + (redaction?.[of] ?? 0), 0);
+  const [replaced, leftIn] = [sum("replaced"), sum("leftIn")];
+  say(redactions.filter((redaction) => !redaction).length, "Redaction is off");
+  say(redactions.filter(Boolean).length, "Redaction enabled", true);
+  if (replaced) checks.push({ text: `${replaced} sensitive ${replaced === 1 ? "value" : "values"} replaced`, isFine: true });
+  if (leftIn) checks.push({ text: `${leftIn} sensitive ${leftIn === 1 ? "value" : "values"} left in`, isFine: false });
+  say(redactions.filter((redaction) => redaction && !redaction.looksForAll).length, "Redaction is not looking for everything it can");
+  say(records.filter(({ doc }) => doc.privacy).length, "Privacy mode on", true);
+  say(records.filter(({ doc }) => doc.entries.some(({ kind }) => kind === "work_note")).length, "Internal work notes included");
+  say(records.filter(({ doc }) => doc.partial || doc.activityCounts?.more).length, "Record incomplete");
+  const names = records.map(({ doc }) => doc.title);
+  return { title: `${all} ${all === 1 ? "record" : "records"}: ${names.join(", ")}`, counts: countsOf(records.map(({ doc }) => doc)), checks, tokens };
 }

@@ -1,7 +1,6 @@
 import { loadSetting, type Place, saveSetting } from "./instances.ts";
 import { type DetectOptions, detector, KINDS, mergeSpans, type Kind, type Span } from "./detect.ts";
 import { digest } from "./digest.ts";
-import type { LastExport } from "./last-export.ts";
 import { REDACTION } from "./limits.ts";
 import { listOf, propertiesOf, readPolicy, textsOf, wildcard } from "./policy.ts";
 import { read, write } from "./storage.ts";
@@ -33,6 +32,15 @@ export interface Finding {
   token: string;
   /** The user chose to leave this one in. */
   kept: boolean;
+}
+
+/** Placeholders already given out, so that they go on meaning the same. Holds fingerprints of the values, and never the values. */
+export interface Ledger {
+  /** Mixed into every fingerprint. */
+  salt: string;
+  tokens: Record<string, string>;
+  /** Placeholders to stay clear of, since they occur as plain text. */
+  taken?: string[];
 }
 
 export interface Redacted {
@@ -111,7 +119,7 @@ export function redactRecord(
   kept: ReadonlySet<string>,
   search = new Search(),
   /** Values in it keep the placeholder they had, so that it means the same to whoever has that export. */
-  last: Pick<LastExport, "salt" | "tokens"> | null = null,
+  last: Ledger | null = null,
 ): Redacted {
   if (!settings.enabled) return { record, findings: [], lookalikes: [] };
   const findings = new Map<string, Finding>();
@@ -120,7 +128,7 @@ export function redactRecord(
   // that number would make two different things look like one.
   const original = JSON.stringify(record);
   const taken = new Set([...original.matchAll(MENTION)].map(([, name, number]) => `${name!.toUpperCase()}_${Number(number)}`));
-  for (const token of Object.values(last?.tokens ?? {})) taken.add(token.slice(1, -1));
+  for (const token of [...Object.values(last?.tokens ?? {}), ...(last?.taken ?? [])]) taken.add(token.slice(1, -1));
   const lookalikes = [...new Set(original.match(LOOKALIKE))];
 
   const findingFor = (kind: Kind, text: string): Finding => {

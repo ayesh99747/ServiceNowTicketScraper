@@ -12,6 +12,7 @@ import { setUpIntro } from "./privacy-intro.ts";
 import { keepSaved } from "./problems.ts";
 import { type Current, session } from "./record-session.ts";
 import { clearOutput, setUpRedaction, showSwitches } from "./redaction-panel.ts";
+import { isCollecting, showPart } from "./view.ts";
 
 /** Applies and saves what the user chooses for the record's table: fields, options, activity and redaction. */
 
@@ -47,6 +48,7 @@ export function clearRecord(): void {
   clearActivity();
   clearOutput();
   forgetExport();
+  if (isCollecting()) renderOutput(); // It has the preview for now.
 }
 
 /** `fresh` when the choices were replaced as a whole. */
@@ -54,8 +56,7 @@ export function renderRecord(fresh = false): void {
   const { current } = session;
   if (!current) return;
   const { record, prefs } = current;
-  $("message").hidden = true;
-  $("record").hidden = false;
+  showPart("record");
 
   showPresets();
   renderFields(fresh);

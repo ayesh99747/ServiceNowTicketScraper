@@ -12,7 +12,7 @@ const load = (aiProviders?: unknown) => {
   return loadAiPolicy();
 };
 const chatsOf = async (policy?: unknown) => (await load(policy)).chats.map(({ id }) => id);
-const facts = (more: Partial<PasteFacts> = {}): PasteFacts => ({ table: "incident", redacted: false, privacy: false, workNotes: 0, reviewed: false, ...more });
+const facts = (more: Partial<PasteFacts> = {}): PasteFacts => ({ tables: ["incident"], redacted: false, privacy: false, workNotes: 0, reviewed: false, ...more });
 const inTheWay = async (policy: unknown, more: Partial<PasteFacts> = {}) => Object.entries(obstacles(await load(policy), facts(more))).filter(([, is]) => is).map(([name]) => name);
 
 test("allows everything without a policy", async () => {
@@ -36,9 +36,10 @@ test("asks for each thing that is required, until it is there", async () => {
 test("rules out tables by name, whatever else is in order", async () => {
   const policy = { blockedTables: ["sn_hr_*", " Problem "] };
   const done = { redacted: true, privacy: true, reviewed: true };
-  for (const table of ["sn_hr_core_case", "problem"]) assert.deepEqual(await inTheWay(policy, { ...done, table }), ["table"]);
-  for (const table of ["incident", "problem_task", "x_sn_hr_y"]) assert.deepEqual(await inTheWay(policy, { ...done, table }), []);
-  assert.deepEqual(await inTheWay(policy, { ...done, table: "" }), ["table"]); // It could be any.
+  for (const table of ["sn_hr_core_case", "problem"]) assert.deepEqual(await inTheWay(policy, { ...done, tables: [table] }), ["table"]);
+  for (const table of ["incident", "problem_task", "x_sn_hr_y"]) assert.deepEqual(await inTheWay(policy, { ...done, tables: [table] }), []);
+  assert.deepEqual(await inTheWay(policy, { ...done, tables: [""] }), ["table"]); // It could be any.
+  assert.deepEqual(await inTheWay(policy, { ...done, tables: ["incident", "problem"] }), ["table"]); // One is enough.
 });
 test("a mistake makes it stricter, never looser", async () => {
   for (const wrong of [null, "copilot", [], 1]) assert.deepEqual(await chatsOf(wrong), []);

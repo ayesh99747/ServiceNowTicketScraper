@@ -53,6 +53,7 @@ async function drop(waiting: Waiting, outcome: ChatOutcome): Promise<void> {
 
 /** Not for a tab that has closed meanwhile, which would keep it until Chrome is closed. */
 async function keepLast({ tabId, last }: ChatRequest): Promise<void> {
+  if (!last) return;
   try {
     await chrome.tabs.get(tabId);
     await saveLast(tabId, last);

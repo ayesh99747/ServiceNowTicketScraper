@@ -183,7 +183,7 @@ const SCOPES: Record<Changes["scope"], string> = {
   activity: "Only activity that was not in",
   fields: "Only fields that are new or changed since",
 };
-const utc = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+export const utc = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 /** The export information as label and value, for the formats meant to be read as text. */
 export function describeExport(doc: ExportDocument): [string, string][] {

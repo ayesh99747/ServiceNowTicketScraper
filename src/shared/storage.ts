@@ -20,6 +20,7 @@ export async function write(area: Area, items: Record<string, unknown>): Promise
     await chrome.storage[area].set(items);
   } catch (cause) {
     const isFull = /quota/i.test(String(cause));
+    if (isFull && area === "session") throw new StorageError("There is no room left in memory. Remove records from your collections.", { cause });
     throw new StorageError(isFull ? "There is no room left to save this. Delete presets or prompts you no longer need." : "This could not be saved.", { cause });
   }
 }

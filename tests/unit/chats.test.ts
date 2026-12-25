@@ -33,7 +33,7 @@ test("follows a request from acceptance to its end", async () => {
   let allowed = false;
   let failing = false;
   let policy: Record<string, unknown> = {};
-  const facts = { table: "incident", redacted: false, privacy: false, workNotes: 1, reviewed: false };
+  const facts = { tables: ["incident"], redacted: false, privacy: false, workNotes: 1, reviewed: false };
   let onMessage: Listener = () => {};
   let onAdded: Listener = () => {};
   let onAlarm: Listener = () => {};

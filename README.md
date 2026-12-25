@@ -85,6 +85,28 @@ Once you have copied a record or pasted it into a chat, **Include** appears abov
 - **It counts** when you click **Copy** or when the text was pasted into a chat. If pasting failed, it does not, even if you then paste it by hand. Copies and all chats share one last export.
 - **It is kept for the tab**, until you close the tab or Chrome, or export another record there. Only fingerprints are kept, in Chrome's memory: they show whether something changed, not what it said.
 
+### Collecting related records
+
+For a major incident, a root cause or a change that touches several records, put them together:
+
+1. Open a record, choose what to include, then click **Add to collection**.
+2. Do the same with each of the others.
+3. Click **Collection** at the top, and untick any you want to leave out for now.
+
+| Choice | What it does |
+| --- | --- |
+| **Export together** | Writes the records as one text, to copy or open in an LLM. Your format and prompt apply |
+| **Compare** | Shows the fields side by side: the same in every record, shared by some, and different. This stays in the popup |
+
+- **Only what you add is in it.** The extension never looks up or opens related records. The export tells the LLM that you chose them, and that this does not say how they are related.
+- **Each record stays as it was when you added it**, with the fields, activity, Privacy mode and redaction of that moment. If any of that changes, open the record and click **Update in collection**. It always holds the entire record, whatever **Include** says.
+- **Placeholders mean the same in all of the records.** `[EMAIL_1]` is one address throughout, so they can differ from what you saw for a record on its own.
+- **Every instance has its own collection.** Records of different instances are never mixed.
+- **It is held in memory, and never saved to disk**, until you remove the records or close Chrome. It holds text from the records, so remove them when you are done.
+- **Your organisation's rules cover every record in it.** One record that may not be copied or opened in a chat rules that out for all of them, until you untick it. If the rules for redaction change, records have to be added again.
+- **Comparing goes by column name**, such as `cmdb_ci`, and needs a value in at least two records.
+- Exporting a collection does not count as the last export of the records in it.
+
 ### Filtering activity
 
 Long-running records can have hundreds of entries. Under **Activity**, tick the types to include, then open **Filter activity** to narrow them down. It says how many filters are active while it is closed:
@@ -319,7 +341,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | `scripting` | Run the reader in that tab and its frames |
 | `alarms` | Delete a record that is waiting for you to allow a chat site, after one minute |
 | `sidePanel` | Stay open beside the page when you pin it |
-| `storage` | Tell what changed since the last export, from fingerprints held in memory until the tab closes. Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, whether to ask before opening a chat, prompts you write, whether you have closed the privacy note, and your redaction settings: suggested fields, ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values |
+| `storage` | Hold the records you add to a collection, in memory until you remove them or close Chrome. Tell what changed since the last export, from fingerprints held in memory until the tab closes. Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, whether to ask before opening a chat, prompts you write, whether you have closed the privacy note, and your redaction settings: suggested fields, ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values, apart from those in a collection, which are not saved to disk |
 
 It asks for no access to your ServiceNow address, so it works on any instance. The only sites it has standing access to are the four LLMs, where it does nothing but paste when you click a button. On its way there the record is held in memory, and is never saved to disk. It is there until it is pasted or given up on, at most two minutes, or one minute while Chrome is waiting for you to allow a site.
 

@@ -12,6 +12,7 @@
       <p id="message-body"></p>
       <button type="button" id="open-details" class="primary" hidden>Open Details</button>
       <button type="button" id="try-again" class="primary" hidden>Try again</button>
+      <button type="button" class="link open-collection" hidden></button>
       <button type="button" class="link toggle-panel">Pin to side</button>
       <div id="structure" hidden>
         <p>If the form is already showing, copy the page structure and send it to whoever maintains this extension. It lists component names and sizes, with no record text, values or IDs.</p>
@@ -21,12 +22,18 @@
     </main>
 
     <div id="record" class="record" hidden>
-      <header>
+      <header class="collection-only">
+        <h1 id="collection-title">Record collection</h1>
+        <button type="button" id="collection-close" class="link">Back</button>
+      </header>
+      <header class="record-only">
         <h1 id="title"></h1>
         <span id="table" class="muted"></span>
+        <button type="button" id="collect" class="link" title="Keeps this record in memory, as it would be exported now, to compare or export with others">Add to collection</button>
+        <button type="button" class="link open-collection" hidden></button>
         <button type="button" class="link toggle-panel">Pin to side</button>
       </header>
-      <div id="notice" class="notice" hidden>
+      <div id="notice" class="notice record-only" hidden>
         <div class="warnings">
           <p id="load-stopped" role="status" hidden></p>
           <ul id="warnings" aria-label="Warnings" aria-live="polite"></ul>
@@ -35,7 +42,7 @@
         <button type="button" id="open-details-notice">Open Details</button>
       </div>
 
-      <div id="loading" class="loading" hidden>
+      <div id="loading" class="loading record-only" hidden>
         <div class="loading-body">
           <div class="loading-row"><span id="loading-title" role="status"></span><span id="loading-percent"></span></div>
           <progress id="loading-bar" max="100" aria-labelledby="loading-title"></progress>
@@ -44,17 +51,29 @@
         <button type="button" id="load-cancel">Cancel</button>
       </div>
 
-      <section id="intro" aria-labelledby="intro-title" hidden>
+      <section id="intro" class="record-only" aria-labelledby="intro-title" hidden>
         <div class="redact-row"><strong id="intro-title">Before you share a record</strong><button type="button" id="intro-close" class="link">Got it</button></div>
         <label><input type="checkbox" id="intro-privacy" /><span><b>Privacy mode</b> leaves things out: the record's number, link and field changes. It does not look inside text. Set for each table.</span></label>
         <label><input type="checkbox" id="intro-redact" /><span><b>Redaction</b> replaces things: email addresses, phone numbers, passwords and fields you mark become placeholders such as [EMAIL_1]. Set for all tables.</span></label>
         <p>You can use both. Neither recognises people's names in text, so read the preview before you share it.</p>
       </section>
 
-      <p id="privacy-summary" class="privacy" role="status" hidden></p>
+      <p id="privacy-summary" class="privacy record-only" role="status" hidden></p>
 
       <div class="columns">
-        <section class="choices" aria-label="What to include">
+        <section class="collection collection-only" aria-labelledby="collection-title">
+          <ul id="collection-list"></ul>
+          <div class="collection-actions">
+            <p id="collection-total" role="status"></p>
+            <div class="row" role="group" aria-label="What to do with these records">
+              <button type="button" id="collection-compare">Compare</button>
+              <button type="button" id="collection-export">Export together</button>
+              <button type="button" id="collection-clear" class="link">Remove all</button>
+            </div>
+            <p class="muted">Each record stays as it was when you added it. All of them are held in memory only, until you remove them or close Chrome.</p>
+          </div>
+        </section>
+        <section class="choices record-only" aria-label="What to include">
           <div class="presets">
             <div class="row">
               <label for="preset">Preset</label>
@@ -153,7 +172,7 @@
               <select id="prompt" title="Instructions for the LLM, placed before the record"></select>
               <button type="button" id="prompt-edit" class="link">New</button>
             </div>
-            <div id="scope-row" class="row" hidden>
+            <div id="scope-row" class="row record-only" hidden>
               <label for="scope">Include</label>
               <select id="scope" title="Compares with what was last copied or pasted into a chat from this tab">
                 <option value="all">Entire record</option>
@@ -175,7 +194,7 @@
               </div>
             </form>
           </div>
-          <div class="redaction">
+          <div class="redaction record-only">
             <div class="redact-row">
               <label class="switch"><input type="checkbox" id="redact" /><span>Redact sensitive data</span></label>
               <span id="redact-required" class="muted" hidden>Required by your organisation</span>
@@ -203,14 +222,15 @@
               </details>
             </div>
           </div>
-          <p id="preview-note" class="muted" role="status" hidden></p>
+          <p id="preview-note" class="muted record-only" role="status" hidden></p>
+          <div id="comparison" class="scroll collection-only" tabindex="0" role="region" aria-label="Comparison"></div>
           <pre id="preview" class="scroll" tabindex="0" aria-label="Export preview"></pre>
         </section>
       </div>
 
       <div class="bottom">
         <div id="chats" role="group" aria-labelledby="chats-label"><span id="chats-label" class="muted">Open in</span><p id="chats-reason" hidden><span id="chats-reason-text" role="status"></span> <button type="button" id="chats-turn-on" class="link">Turn on</button></p><label id="chats-confirm-row"><input type="checkbox" id="chats-confirm" /><span>Ask before opening</span></label></div>
-        <p id="copy-reason" role="status" hidden>Your organisation does not allow records of this table to be copied.</p>
+        <p id="copy-reason" role="status" hidden></p>
         <footer>
           <span id="field-count"></span>
           <span id="size" class="muted"></span>

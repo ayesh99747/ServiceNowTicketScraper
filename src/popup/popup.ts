@@ -1,5 +1,6 @@
 import { loadChats, setUpChats } from "./chat-bar.ts";
 import { closeReview } from "./chat-review.ts";
+import { closeCollection, followInstance, refreshCollection, setUpCollection } from "./collection-controller.ts";
 import { $ } from "./dom.ts";
 import { changeOutput, copyExport, exportNow, loadOutputSettings, renderOutput, setUpExport, showExport } from "./export-controller.ts";
 import { followLast, readLast } from "./last-export.ts";
@@ -11,6 +12,7 @@ import { setUpPresetActions } from "./preset-controller.ts";
 import { catchTheRest, messageOf } from "./problems.ts";
 import { type Current, readSettings, session } from "./record-session.ts";
 import { hideValues, showRedactionSettings } from "./redaction-panel.ts";
+import { isCollecting, showPart } from "./view.ts";
 
 /** Follows the tab, and shows its record or why there is none. The controllers do the rest. */
 
@@ -23,8 +25,7 @@ let access = true;
 let retry: (() => void) | null = null;
 
 function showMessage(title: string, body = "", action: "describe" | "open-form" | (() => void) | null = null): void {
-  $("record").hidden = true;
-  $("message").hidden = false;
+  showPart("message");
   $("message-title").textContent = title;
   $("message-body").textContent = body;
   $("structure").hidden = action !== "describe";
@@ -38,6 +39,7 @@ async function onPageChange(state: PageState): Promise<void> {
   if (!access) closeReview();
   if (state.kind === "no-access") {
     session.receive(null, { instance: "", documentId: "" });
+    followInstance("");
     clearRecord();
     if (inPanel) showMessage("Click the extension's icon to read this tab", "Open a ServiceNow record, then click the icon in Chrome's toolbar. The extension can only read a tab after you do.");
     else showMessage("This page can't be read", "Open a ServiceNow record in this tab, then click the extension again.");
@@ -47,7 +49,8 @@ async function onPageChange(state: PageState): Promise<void> {
   const best = bestReport(state.reports);
   showPageStatus({ loading: best?.loadingRest ?? false, stopped: best?.stoppedLoading ?? null, canOpenForm: !!state.openForm });
   const { isOtherRecord, isOtherTable } = session.receive(best?.snapshot ?? null, { instance: best?.instance ?? "", documentId: best?.documentId ?? "" });
-  if (isOtherRecord || !session.hasRecord) closeReview();
+  if ((isOtherRecord || !session.hasRecord) && !isCollecting()) closeReview();
+  followInstance(best?.instance || (state.reports.find(({ instance }) => instance)?.instance ?? null));
   if (isOtherRecord) hideValues();
   if (!session.hasRecord) {
     clearRecord();
@@ -66,7 +69,7 @@ async function onPageChange(state: PageState): Promise<void> {
   if (session.current) return renderRecord();
 
   // What is shown is still the last record's, so it must not be copied while the choices load.
-  $<HTMLButtonElement>("copy").disabled = true;
+  if (!isCollecting()) $<HTMLButtonElement>("copy").disabled = true;
   if (isOtherTable) showMessage("Reading the page…");
   let loaded: Current | null;
   try {
@@ -94,6 +97,8 @@ function readSharedSettings(): Promise<unknown> {
 function reloadSettings(): void {
   sharedReady = readSharedSettings();
   closeReview(); // It may have to ask for more now.
+  // Without them the collection cannot be shown, since it could then be used in ways that are not allowed.
+  if (isCollecting()) sharedReady.then(refreshCollection).catch(closeCollection);
   if (!session.hasRecord || !page) return;
   session.reloadSettings();
   void onPageChange(page);
@@ -113,6 +118,7 @@ function watch(tabId: number): void {
   if (watched?.tabId === tabId) return;
   watched?.page.stop();
   session.leave();
+  followInstance("");
   closeReview();
   clearRecord();
   access = true;
@@ -129,6 +135,13 @@ const preferencesReady = setUpPreferences();
 setUpExport();
 setUpPresetActions();
 setUpLoading(() => page?.loadRest(), () => page?.cancelLoad());
+setUpCollection({
+  ready: () => sharedReady,
+  back() {
+    if (session.current) renderRecord();
+    else clearRecord();
+  },
+});
 setUpChats({
   getReady() {
     const ready = exportNow();
@@ -143,7 +156,7 @@ $("try-again").addEventListener("click", () => retry?.());
 for (const id of ["open-details", "open-details-notice"]) $(id).addEventListener("click", () => page?.openForm?.());
 $("copy-structure").addEventListener("click", () => watched && void copyStructure(watched.tabId));
 document.addEventListener("keydown", async (event) => {
-  if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.repeat || !session.current) return;
+  if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.repeat || !(session.current || isCollecting())) return;
   if ((event.target as Element).closest("form")) return; // An unsaved name or prompt would be lost.
   event.preventDefault();
   if ((await copyExport()) && !inPanel) window.close();

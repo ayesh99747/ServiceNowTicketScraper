@@ -1,6 +1,8 @@
 import { selectEntries } from "../shared/activity-filter.ts";
 import { isCopyable, loadUncopyable } from "../shared/copy-policy.ts";
 import { buildExport, type ExportDocument, type ExportFormat, includedFields } from "../shared/export.ts";
+import { renderCollection } from "../shared/collection.ts";
+import { findingsIn } from "../shared/findings.ts";
 import { changesSince, type LastExport, remember, type Scope } from "../shared/last-export.ts";
 import { renderJson } from "../shared/json.ts";
 import { renderMarkdown } from "../shared/markdown.ts";
@@ -11,14 +13,16 @@ import { estimateTokens } from "../shared/tokens.ts";
 import { renderActivity } from "./activity-panel.ts";
 import { renderChats } from "./chat-bar.ts";
 import { $ } from "./dom.ts";
-import { summarize } from "./export-summary.ts";
+import { summarize, summarizeCollection } from "./export-summary.ts";
+import { chosenRecords, collectionState, renderComparison, renderList } from "./collection-panel.ts";
 import { rememberExport } from "./last-export.ts";
 import { renderNotice } from "./load-panel.ts";
 import { setUpOutput, showOutputSettings } from "./output-bar.ts";
 import { renderIntro } from "./privacy-intro.ts";
 import { keepSaved, setStatus } from "./problems.ts";
 import { session } from "./record-session.ts";
-import { findingsIn, showFindings, showPreview, showSuggestions, showWholePreview } from "./redaction-panel.ts";
+import { isCollecting } from "./view.ts";
+import { showFindings, showPreview, showSuggestions, showWholePreview } from "./redaction-panel.ts";
 
 /** Writes the export, shows it and copies it. The format and prompt are the same for all records. */
 
@@ -33,6 +37,7 @@ const RENDERERS: Record<ExportFormat, typeof renderMarkdown> = { markdown: rende
 
 /** Writes the export again and brings everything that describes it up to date. */
 export function renderOutput(): void {
+  if (isCollecting()) return renderCollected();
   const { current, narrowing } = session;
   if (!current) return;
   const { record, prefs, policy, sensitiveFields } = current;
@@ -60,12 +65,11 @@ export function renderOutput(): void {
   const workNotes = draft.entries.filter(({ kind }) => kind === "work_note");
   const looksForAll = Object.values(kinds).every(Boolean);
   const tokens = estimateTokens(exported);
-  const mayCopy = isCopyable(record.table, uncopyable);
-  $<HTMLButtonElement>("copy").disabled = !mayCopy;
-  $("copy-reason").hidden = mayCopy;
+  const mayCopy = canCopy();
+  showCopy(mayCopy, "Your organisation does not allow records of this table to be copied.");
   renderChats({
     mayCopy,
-    facts: { table: record.table, redacted: enabled && looksForAll, privacy: prefs.privacy, workNotes: workNotes.length },
+    facts: { tables: [record.table], redacted: enabled && looksForAll, privacy: prefs.privacy, workNotes: workNotes.length },
     askFirst: output.confirmChat,
     summary: summarize({ doc: draft, record: redacted.record, redaction: enabled ? { replaced, leftIn: findings.length - replaced, looksForAll } : null, tokens }),
     workNotes,
@@ -78,6 +82,38 @@ export function renderOutput(): void {
   showScope(scope, last, !!changes && !chosen && !entries && !draft.attachments.length);
   renderIntro({ privacy: prefs.privacy, redaction: enabled, enforced: policy.enforced });
   renderActivity({ activity: record.activity, shown: redacted.record.activity.entries, prefs, narrowing, selection });
+}
+
+function showCopy(allowed: boolean, reason: string): void {
+  $<HTMLButtonElement>("copy").disabled = !allowed;
+  $("copy-reason").hidden = allowed || !reason;
+  $("copy-reason").textContent = reason;
+}
+
+/** The selected records of the collection, which take the place of the one on screen. */
+let collected = "";
+function renderCollected(): void {
+  const records = chosenRecords();
+  const isEmpty = !records.length;
+  collected = isEmpty ? "" : renderCollection(records, output.format, { now: new Date(), boundary }, allPrompts(savedPrompts).find(({ id }) => id === output.promptId)?.text);
+  const tokens = estimateTokens(collected);
+  renderList(tokens);
+  renderComparison();
+  showPreview(collected, []);
+  showCopy(canCopy(), isEmpty ? "" : "Your organisation does not allow some of these records to be copied.");
+  const workNotes = records.flatMap(({ doc }) => doc.entries.filter(({ kind }) => kind === "work_note"));
+  renderChats({
+    mayCopy: canCopy(),
+    // One record that falls short of what is required is enough for all of them to.
+    facts: { tables: records.map(({ doc }) => doc.table), redacted: records.every(({ redaction }) => redaction?.looksForAll), privacy: records.every(({ doc }) => doc.privacy), workNotes: workNotes.length },
+    askFirst: output.confirmChat,
+    summary: summarizeCollection(records, tokens),
+    workNotes,
+    collection: { isEmpty },
+  });
+  $("field-count").textContent = `${records.length} of ${collectionState().collection?.records.length ?? 0} records`;
+  $("size").textContent = `${collected.length.toLocaleString()} characters, ~${tokens.toLocaleString()} tokens`;
+  setStatus("");
 }
 
 /** Says what a privacy-mode export still holds, since nothing can check free text for the user. */
@@ -111,10 +147,18 @@ function showScope(scope: Scope, last: LastExport | null, isEmpty: boolean): voi
   $("scope-note").textContent = isEmpty ? "Nothing new" : "";
 }
 
-const canCopy = () => !!session.current && isCopyable(session.current.record.table, uncopyable);
+/** Of whatever is on show. */
+const tablesShown = () => (isCollecting() ? chosenRecords().map(({ doc }) => doc.table) : session.current ? [session.current.record.table] : []);
+const canCopy = () => tablesShown().length > 0 && tablesShown().every((table) => isCopyable(table, uncopyable));
 
 /** The export with the time of now, and what to remember of it once it was used. Null when there is nothing to export. */
-export function exportNow(): { text: string; last: LastExport } | null {
+export function exportNow(): { text: string; last: LastExport | null } | null {
+  if (isCollecting()) {
+    if (collectionState().comparing) return null;
+    renderOutput();
+    // It is not the last export of any one record, which would then seem to have been exported in full.
+    return collected ? { text: collected, last: null } : null;
+  }
   if (!session.current) return null;
   renderOutput();
   return { text: session.exported, last: exportedNow!() };
@@ -133,7 +177,7 @@ export async function copyExport(): Promise<boolean> {
   }
   await rememberExport(ready.last);
   // Not written again, so that the preview stays exactly what was copied.
-  if (session.scope === "all") showScope("all", session.last, false);
+  if (ready.last && session.scope === "all") showScope("all", session.last, false);
   setStatus("Copied to clipboard");
   return true;
 }
@@ -190,7 +234,7 @@ export function setUpExport(): void {
   // The preview, the values in the lists and the review before pasting could be copied by hand.
   for (const type of ["copy", "cut", "dragstart"]) {
     document.addEventListener(type, (event) => {
-      if (session.current && !canCopy() && !(event.target as Element).closest?.("input, textarea")) event.preventDefault();
+      if (tablesShown().length && !canCopy() && !(event.target as Element).closest?.("input, textarea")) event.preventDefault();
     });
   }
 }

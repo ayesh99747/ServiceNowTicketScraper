@@ -19,17 +19,19 @@ const FAILURES: Partial<Record<ChatOutcome, (name: string) => string>> = {
 /** An export as it stands, by what matters to a chat. */
 export interface ChatExport {
   facts: Omit<PasteFacts, "reviewed">;
-  /** Whether this record may be copied at all. */
+  /** Whether this may be copied at all. */
   mayCopy: boolean;
   /** The user wants to be asked, whatever the organisation requires. */
   askFirst: boolean;
   summary: ExportSummary;
   workNotes: ActivityEntry[];
+  /** Set when it is of several records. */
+  collection?: { isEmpty: boolean };
 }
 interface Ready {
   text: string;
   /** To be remembered once it was pasted. */
-  last: LastExport;
+  last: LastExport | null;
   tabId: number;
 }
 
@@ -85,17 +87,20 @@ export function renderChats(next: ChatExport): void {
   if (!policy) return;
   const { chats } = policy;
   const { table, redaction, privacy } = obstacles(policy, { ...next.facts, reviewed: true });
-  $("chats").hidden = !chats.length;
+  $("chats").hidden = !chats.length || !!next.collection?.isEmpty;
   $("chats-label").hidden = table;
   for (const button of $("chats").querySelectorAll<HTMLButtonElement>("[data-chat]")) {
     button.hidden = table || !chats.some(({ id }) => id === button.dataset.chat);
     button.disabled = redaction || privacy;
   }
   const required = new Intl.ListFormat("en").format([...(redaction ? ["redaction of everything it looks for"] : []), ...(privacy ? ["Privacy mode"] : [])]);
-  const reason = table ? "Your organisation does not allow records of this table to be opened in an AI chat." : required ? `Your organisation requires ${required} here.` : "";
+  const [ofTable, here] = next.collection
+    ? ["some of these records", "in every record. Turn it on where it is off, then update that record in the collection"]
+    : ["records of this table", "here"];
+  const reason = table ? `Your organisation does not allow ${ofTable} to be opened in an AI chat.` : required ? `Your organisation requires ${required} ${here}.` : "";
   $("chats-reason").hidden = !reason;
   if ($("chats-reason-text").textContent !== reason) $("chats-reason-text").textContent = reason;
-  $("chats-turn-on").hidden = table;
+  $("chats-turn-on").hidden = table || !!next.collection;
   const confirm = $<HTMLInputElement>("chats-confirm");
   // What the user chose is kept for when it is no longer required.
   confirm.checked = policy.confirmBeforePaste || next.askFirst;
@@ -105,7 +110,7 @@ export function renderChats(next: ChatExport): void {
 }
 
 function choose(chat: Chat, ready: Ready | null): void {
-  if (!ready || !policy || !latest) return;
+  if (!ready || !policy || !latest || latest.collection?.isEmpty) return;
   const { facts, summary, workNotes, mayCopy, askFirst } = latest;
   const { review, ...rest } = obstacles(policy, { ...facts, reviewed: false });
   if (!isClear({ ...rest, review: false })) return; // Checked again, because bringing it up to date may have changed it.
