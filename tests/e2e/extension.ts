@@ -60,18 +60,21 @@ export class Extension {
     return this.context.pages()[0]!;
   }
 
-  async openPopup(): Promise<Popup> {
-    const popups = async () => (await this.#browser.send("Target.getTargets")).targetInfos.filter((t) => t.url.endsWith("/popup.html"));
-    // An open popup would only be toggled shut.
-    for (const { targetId } of await popups()) await this.#browser.send("Target.closeTarget", { targetId });
-    while ((await popups()).length) await new Promise((done) => setTimeout(done, 50));
+  async #targets(page: string) {
+    return (await this.#browser.send("Target.getTargets")).targetInfos.filter((t) => t.url.endsWith(page));
+  }
 
+  /** Clicks the toolbar icon on the tab at `path`, or on the first tab from the test server. */
+  async clickIcon(path = ""): Promise<void> {
     const { extensions } = await this.#browser.send("Extensions.getExtensions");
     const { targetInfos } = await this.#browser.send("Target.getTargets", { filter: [{ type: "tab" }] });
-    const tab = targetInfos.find((t) => t.url.startsWith(this.url))!;
+    const tab = targetInfos.find((t) => t.url.startsWith(this.url + path))!;
     await this.#browser.send("Extensions.triggerAction", { id: extensions[0]!.id, targetId: tab.targetId });
+  }
+
+  async #attach(page: string): Promise<Popup> {
     for (;;) {
-      const target = (await popups())[0];
+      const target = (await this.#targets(page))[0];
       if (target) {
         const { sessionId } = await this.#browser.send("Target.attachToTarget", { targetId: target.targetId, flatten: false });
         const popup = new Popup(this.#browser, sessionId);
@@ -82,6 +85,25 @@ export class Extension {
       }
       await new Promise((done) => setTimeout(done, 50));
     }
+  }
+
+  isOpen = async (page: "/popup.html" | "/panel.html") => (await this.#targets(page)).length > 0;
+
+  async openPopup(): Promise<Popup> {
+    // An open popup would only be toggled shut.
+    for (const { targetId } of await this.#targets("/popup.html")) await this.#browser.send("Target.closeTarget", { targetId });
+    while (await this.isOpen("/popup.html")) await new Promise((done) => setTimeout(done, 50));
+    await this.clickIcon();
+    return this.#attach("/popup.html");
+  }
+
+  /** Opens the popup and pins it. */
+  async openPanel(): Promise<Popup> {
+    const popup = await this.openPopup();
+    while ((await popup.text("#title")) === "") await new Promise((done) => setTimeout(done, 50));
+    // Not awaited: the popup closes, so it may never answer.
+    popup.click("header .toggle-panel").catch(() => {});
+    return this.#attach("/panel.html");
   }
 }
 

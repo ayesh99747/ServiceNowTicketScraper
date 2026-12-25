@@ -29,6 +29,12 @@ async function switchTab(tabId: number, frameId: number): Promise<void> {
   }
 }
 
+export interface PageWatch {
+  /** Looks again from the start, for when access to the page may have changed. */
+  rescan(): void;
+  stop(): void;
+}
+
 export type PageState =
   | { kind: "reports"; reports: FrameReport[]; loadRest: () => void; openForm: (() => void) | null }
   | { kind: "no-access" };
@@ -37,16 +43,20 @@ export type PageState =
  * Injects the content script into every frame of the tab and streams what they find. Until a record
  * turns up it keeps looking, because the frame holding the form may load after the popup opens.
  */
-export function watchPage(tabId: number, onChange: (state: PageState) => void): void {
+export function watchPage(tabId: number, onChange: (state: PageState) => void): PageWatch {
   let ports: chrome.runtime.Port[] = [];
   let round = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
 
-  const scan = async () => {
-    const current = ++round;
+  const disconnect = () => {
     clearTimeout(retry);
     for (const port of ports) port.disconnect();
     ports = [];
+  };
+
+  const scan = async () => {
+    const current = ++round;
+    disconnect();
 
     let frames: chrome.scripting.InjectionResult[];
     try {
@@ -67,6 +77,16 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
       clearTimeout(retry);
       retry = setTimeout(scan, RETRY_MS);
     };
+    const emit = () => {
+      const best = bestReport(reports.values());
+      const loadRest = () => {
+        const owner = [...reports].find(([, candidate]) => candidate === best)?.[0];
+        if (owner !== undefined) byFrame.get(owner)?.postMessage({ type: "load-rest" } satisfies LoadRestRequest);
+      };
+      const target = frameToSwitch(reports);
+      const openForm = target === null ? null : () => void switchTab(tabId, target);
+      onChange({ kind: "reports", reports: [...reports.values()], loadRest, openForm });
+    };
     for (const { frameId } of frames) {
       const port = chrome.tabs.connect(tabId, { name: PORT_NAME, frameId });
       ports.push(port);
@@ -74,27 +94,29 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
       port.onMessage.addListener((report: FrameReport) => {
         if (current !== round) return;
         reports.set(frameId, report);
-        const best = bestReport(reports.values());
-        if (best) clearTimeout(retry);
-        const loadRest = () => {
-          const owner = [...reports].find(([, candidate]) => candidate === best)?.[0];
-          if (owner !== undefined) byFrame.get(owner)?.postMessage({ type: "load-rest" } satisfies LoadRestRequest);
-        };
-        const target = frameToSwitch(reports);
-        const openForm = target === null ? null : () => void switchTab(tabId, target);
-        onChange({ kind: "reports", reports: [...reports.values()], loadRest, openForm });
+        if (bestReport(reports.values())) clearTimeout(retry);
+        emit();
       });
       port.onDisconnect.addListener(() => {
         void chrome.runtime.lastError; // The frame went away, which is expected.
         if (current !== round) return;
+        const hadRecord = !!reports.get(frameId)?.snapshot;
         reports.delete(frameId);
         byFrame.delete(frameId);
+        if (hadRecord) emit(); // Never leave a record on show, ready to copy, after its page has gone.
         rescanSoon();
       });
     }
     rescanSoon();
   };
   void scan();
+  return {
+    rescan: () => void scan(),
+    stop() {
+      round++;
+      disconnect();
+    },
+  };
 }
 
 /** Describes how each frame of the page is built, without any of its content. */

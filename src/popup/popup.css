@@ -110,3 +110,22 @@ button { font: inherit; cursor: pointer; }
 .primary:hover { filter: brightness(1.1); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #preview:focus-visible { outline-offset: -2px; }
+
+.toggle-panel { flex: none; }
+header .toggle-panel { margin-left: auto; }
+.message .toggle-panel { display: block; margin-top: 14px; }
+
+/* Pinned to the side, where the user sets the width. Below the popup's width, everything is in one scrolling column. */
+.panel body { width: auto; }
+.panel .record { height: 100vh; }
+@media (max-width: 700px) {
+  .panel .message { padding: 24px 18px; }
+  .panel header, .panel footer { flex-wrap: wrap; gap: 4px 10px; }
+  .panel .columns { display: block; overflow: auto; }
+  .panel .choices { border-right: 0; border-bottom: 1px solid var(--line); }
+  .panel #choices { flex: none; max-height: 42vh; }
+  .panel .redaction, .panel .redaction:has(details[open]) { max-height: none; }
+  .panel .output-bar .row { flex-wrap: wrap; }
+  .panel .formats, .panel #redact-kinds { grid-template-columns: 1fr; }
+  .panel #preview { overflow: visible; }
+}

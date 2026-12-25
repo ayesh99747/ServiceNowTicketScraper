@@ -15,6 +15,12 @@ export interface FrameReport {
   loadingRest: boolean;
 }
 
+/** Sent by a popup as it opens. A panel pinned in the same window answers true and takes over. */
+export interface PanelRequest {
+  type: "show-in-panel";
+  windowId: number;
+}
+
 /** Sent by the popup when the user asks for the parts of the record the page has not loaded. */
 export interface LoadRestRequest {
   type: "load-rest";

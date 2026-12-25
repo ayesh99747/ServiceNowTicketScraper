@@ -20,7 +20,8 @@ import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/typ
 import { $, choice, element } from "./dom.ts";
 import { renderFieldList, setUpFieldList, showSelection } from "./field-list.ts";
 import { setUpOutput, showOutputSettings } from "./output-bar.ts";
-import { bestReport, readStructure, watchPage, type PageState } from "./page-connection.ts";
+import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
+import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
 import { renderPresets, setUpPresets } from "./preset-bar.ts";
 import { findingsIn, setUpRedaction, showFindings, showPreview, showRedactionSettings } from "./redaction-panel.ts";
 
@@ -51,6 +52,7 @@ const RENDERERS: Record<ExportFormat, typeof renderMarkdown> = { markdown: rende
 let loadingRest = false;
 let requestRest = () => {};
 let openForm: (() => void) | null = null;
+let lastState: PageState | null = null;
 
 const activePreset = (current: TablePreferences) => presets.find(({ id }) => id === current.preset?.id) ?? null;
 const showPresets = (current: TablePreferences) => renderPresets({ presets, active: activePreset(current), edited: !!current.preset?.edited });
@@ -193,9 +195,11 @@ function renderRecord(next: RecordSnapshot, current: TablePreferences, fresh = f
 }
 
 async function onPageChange(state: PageState): Promise<void> {
+  access = state.kind !== "no-access";
   if (state.kind === "no-access") {
     record = null;
-    showMessage("This page can't be read", "Open a ServiceNow record in this tab, then click the extension again.");
+    if (inPanel) showMessage("Click the extension's icon to read this tab", "Open a ServiceNow record, then click the icon in Chrome's toolbar. The extension can only read a tab after you do.");
+    else showMessage("This page can't be read", "Open a ServiceNow record in this tab, then click the extension again.");
     return;
   }
   const best = bestReport(state.reports);
@@ -203,6 +207,7 @@ async function onPageChange(state: PageState): Promise<void> {
   loadingRest = best?.loadingRest ?? false;
   requestRest = state.loadRest;
   openForm = state.openForm;
+  lastState = state;
   const changedTable = next?.table !== record?.table;
   record = next;
   if (!next) {
@@ -307,11 +312,20 @@ setUpPresets({
   },
 });
 
-const outputReady = loadOutput().then(({ settings, saved }) => {
-  output = settings;
-  savedPrompts = saved;
-  showOutputSettings({ settings, saved });
-});
+const readOutput = () =>
+  loadOutput().then(({ settings, saved }) => {
+    output = settings;
+    savedPrompts = saved;
+    showOutputSettings({ settings, saved });
+  });
+let outputReady = readOutput();
+
+function reloadSettings(): void {
+  outputReady = readOutput();
+  if (!record || !lastState) return;
+  prefs = null;
+  void onPageChange(lastState);
+}
 
 function changeOutput(settings: Partial<OutputSettings>): void {
   output = { ...output, ...settings };
@@ -359,11 +373,42 @@ $("load-rest").addEventListener("click", () => requestRest());
 for (const id of ["open-details", "open-details-notice"]) $(id).addEventListener("click", () => openForm?.());
 $("copy").addEventListener("click", () => void copy());
 
-void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
-  if (tab?.id === undefined) showMessage("This page can't be read");
-  else {
-    const { id } = tab;
-    $("copy-structure").addEventListener("click", () => void copyStructure(id));
-    watchPage(id, (state) => void onPageChange(state));
+let watched: { tabId: number; page: PageWatch } | null = null;
+let access = true;
+
+function watch(tabId: number): void {
+  if (watched?.tabId === tabId) return;
+  watched?.page.stop();
+  record = null;
+  access = true;
+  showMessage("Reading the page…");
+  $("structure-status").textContent = "";
+  watched = { tabId, page: watchPage(tabId, (state) => void onPageChange(state)) };
+}
+
+$("copy-structure").addEventListener("click", () => watched && void copyStructure(watched.tabId));
+
+async function start(): Promise<void> {
+  document.documentElement.classList.toggle("panel", inPanel);
+  const { id: windowId } = await chrome.windows.getCurrent();
+  if (windowId === undefined) return showMessage("This page can't be read");
+  if (!inPanel && (await handOverToPanel(windowId))) return window.close();
+  setUpPanelButtons(windowId);
+  if (inPanel) {
+    followWindow(windowId, {
+      show: watch,
+      accessMayHaveChanged(tabId) {
+        // A page being read is left alone, because starting over would forget what "Load the rest" found.
+        if (watched?.tabId === tabId && !access) watched.page.rescan();
+      },
+    });
+    // Another window's panel may change the same settings. Saving over them from old copies would lose them.
+    chrome.storage.local.onChanged.addListener(() => {
+      if (!document.hasFocus()) reloadSettings();
+    });
   }
-});
+  const [tab] = await chrome.tabs.query({ active: true, windowId });
+  if (tab?.id === undefined) showMessage("This page can't be read");
+  else watch(tab.id);
+}
+void start();

@@ -8,6 +8,8 @@ await mkdir("dist", { recursive: true });
 await Promise.all([
   cp("src/manifest.json", "dist/manifest.json"),
   cp("src/popup/popup.html", "dist/popup.html"),
+  // The same page, pinned to the side. It tells which one it is by its address.
+  cp("src/popup/popup.html", "dist/panel.html"),
   cp("src/popup/popup.css", "dist/popup.css"),
   cp("src/icons", "dist/icons", { recursive: true, filter: (p) => !p.endsWith(".svg") }),
 ]);

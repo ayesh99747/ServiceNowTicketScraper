@@ -25,7 +25,15 @@ After rebuilding, click the reload arrow on the extension's card.
 2. Choose the fields and activity types to include. Each table remembers its own choices.
 3. Check any warnings and the preview, then click **Copy**.
 
-The popup updates while it is open if the page is still loading. Clicking on the page closes it, so load older activity first and then reopen it.
+The popup updates while it is open if the page is still loading. Chrome closes it when you click on the page. To keep it open, pin it.
+
+### Pinning to the side
+
+Click **Pin to side** to move the popup into Chrome's side panel, where it stays open while you use the page. Drag the panel's edge to resize it. **Unpin**, or the panel's own close button, closes it, and the extension's icon then opens the popup again.
+
+The panel follows the tab you are looking at. The extension can only read a tab after you click its icon there, so do that once in each tab. Chrome remembers it until you close the tab or go to another site. Moving to another record in the same tab updates the panel.
+
+Pinning starts a fresh read of the page, and so does switching tabs, so use **Load the rest** after that rather than before.
 
 ### Finding fields
 
@@ -84,7 +92,7 @@ Tick **Redact sensitive data** above the preview to replace sensitive values wit
 
 The words it goes by are English.
 
-- **Review:** everything found in the export is listed above the preview, and placeholders are highlighted. Untick a value to leave it in. That lasts until you close the popup.
+- **Review:** everything found in the export is listed above the preview, and placeholders are highlighted. Untick a value to leave it in. That lasts until you close the popup or move to another record.
 - **Sensitive fields:** the value is also replaced wherever comments, authors or field changes repeat it, even if you leave the field itself out. Mark **Caller**, for example, to hide the caller's name throughout. Only the full value is found elsewhere, so "Abel" alone would stay when the caller is "Abel Tuter". Values under four characters are only replaced in the field itself. A value the page has not loaded cannot be found elsewhere, so use **Load the rest** first.
 - **Settings:** redaction is off until you turn it on, and then stays on for every table. Presets do not change it. Each table has its own sensitive fields.
 - **Dates and ticket numbers** are left as they are. To hide ticket numbers, add a format such as `INC#######`.
@@ -95,7 +103,7 @@ Open the tab that shows the record's form, usually **Details**. If you are on an
 
 If the form is showing but the popup says "No record found", click **Copy page structure** and send the result to whoever maintains the extension. It lists component names and sizes, with no record text, values or IDs. Never share the page's own source: it can contain a token for your session.
 
-Workspaces load fields and activity only as you scroll to them. Anything missing is listed as **Not loaded**. Click **Load the rest** to have the extension scroll through the record and then return to where you were. It can take a few seconds on a long record. Keep the popup open, because what it gathered is forgotten when it closes.
+Workspaces load fields and activity only as you scroll to them. Anything missing is listed as **Not loaded**. Click **Load the rest** to have the extension scroll through the record and then return to where you were. It can take a few seconds on a long record. Keep the popup open, or pin it first, because what it gathered is forgotten when it closes.
 
 ### What gets exported
 
@@ -140,8 +148,9 @@ Everything happens in your browser. The extension makes no network requests of i
 
 | Permission | Why |
 | --- | --- |
-| `activeTab` | Read the current tab, only after you click the extension |
+| `activeTab` | Read a tab, only after you click the extension there |
 | `scripting` | Run the reader in that tab and its frames |
+| `sidePanel` | Stay open beside the page when you pin it |
 | `storage` | Remember choices per table and presets: table names, field names, on/off settings and the names you give presets, pinned fields, the export format, prompts you write, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
 
 It asks for no access to specific sites, so it works on any instance address. As a result it cannot read a record embedded in a page from a different domain. Open the record directly instead.
