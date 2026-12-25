@@ -36,7 +36,7 @@ function countsOf(docs: Pick<ExportDocument, "fields" | "entries" | "attachments
     number(docs.reduce((sum, { fields }) => sum + fields.length, 0), "field"),
     ...KINDS.map(([kind, one, many]) => number(docs.reduce((sum, { entries }) => sum + entries.filter((entry) => entry.kind === kind).length, 0), one, many)).filter(({ count }) => count),
     ...(files ? [number(files, "attachment name")] : []),
-  ];
+  ].filter(({ count }) => count);
 }
 
 export function summarize({ doc, record, redaction, tokens }: Described): ExportSummary {

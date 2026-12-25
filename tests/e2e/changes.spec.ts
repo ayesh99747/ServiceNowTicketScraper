@@ -145,3 +145,41 @@ test("reviews, copies and forgets changes, and warns before they go to a new con
   expect(await preview(panel)).toContain("Still failing.");
   await expect.poll(() => panel.evaluate("chrome.storage.session.get().then((all) => Object.keys(all).filter((key) => key.startsWith('lastExport:')).length)")).toBe(0);
 });
+
+test("writes a timeline, which does not count as an export of the record", async ({ extension }, info) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  let popup = await open(extension);
+  const format = (value: string) => popup.evaluate(`{ const el = document.querySelector("#format"); el.value = "${value}"; el.dispatchEvent(new Event("change")); }`);
+  await popup.click("#intro-close");
+  await format("timeline");
+  expect(await popup.text("#copy")).toBe("Copy timeline");
+  expect(await popup.text("#field-count")).toBe("Activity only");
+  expect(await popup.text("#summary-counts")).toBe("1 customer-facing comment · 1 internal work note · 1 field change");
+  const text = await preview(popup);
+  expect(text).toMatch(/^# Incident INC0010001 timeline\n/);
+  expect(text).toMatch(/### \d\d:\d\d — Internal work note\n\nBy /);
+  expect(text).toMatch(/after the previous event/);
+  expect(text).not.toContain("**Short description:**");
+  await info.attach("timeline", { body: await popup.screenshot(), contentType: "image/png" });
+  await copy(popup);
+  expect((await popup.evaluate<string[]>("window.copies")).at(-1)).toContain("— Internal work note");
+  expect(await isOffered(popup)).toBe(false);
+  await format("markdown");
+  expect(await isOffered(popup)).toBe(false);
+  // Nor does it hide what is new since a real one.
+  await copy(popup);
+  expect(await isOffered(popup)).toBe(true);
+  await choose(popup, "changes");
+  await format("timeline");
+  expect(await isOffered(popup)).toBe(false);
+  expect(await preview(popup)).toContain("Internal work note");
+  await format("markdown");
+  expect(await popup.text("#scope-note")).toBe("Nothing new");
+  // It is remembered like any format, and redacts like any.
+  await format("timeline");
+  await popup.click("#redact");
+  expect(await preview(popup)).toContain("- Redaction: Enabled, ");
+  popup = await open(extension);
+  await expect.poll(() => popup.evaluate("document.querySelector('#format').value")).toBe("timeline");
+  await info.attach("timeline-popup", { body: await popup.screenshot(), contentType: "image/png" });
+});

@@ -24,6 +24,6 @@ export function showSummary(summary: ExportSummary | null): void {
   const next = JSON.stringify([summary.counts, checks]);
   if (next === shown) return;
   shown = next;
-  $("summary-counts").textContent = summary.counts.map(({ count, of }) => `${count.toLocaleString()} ${of}`).join(" · ");
+  $("summary-counts").textContent = summary.counts.map(({ count, of }) => `${count.toLocaleString()} ${of}`).join(" · ") || "Nothing";
   $("summary-checks").replaceChildren(...checkRows(checks));
 }

@@ -51,6 +51,9 @@ export const SAVED = {
 /** Records put together. Chrome gives everything held in memory about 10 MB, which this must share. */
 export const COLLECTION = { size: 3_000_000, relationshipLength: 300 };
 
+/** What counts as a quiet period: at least this long, and this share of the whole time. A ticket of weeks would be full of them otherwise. */
+export const TIMELINE = { quiet: 60 * MINUTE, quietShare: 0.05 };
+
 /** Shortest text to act on. Anything less would match half the record. */
 export const REDACTION = {
   idFormat: 3,

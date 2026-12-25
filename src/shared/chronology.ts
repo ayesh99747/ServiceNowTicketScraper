@@ -52,7 +52,11 @@ const ZONES_APART = 26 * 3_600_000;
  * The time of each entry, listed oldest first, or null where one has no date, such as "2h ago". Null
  * altogether if the dates can be read in more than one way, even knowing that none is in the future.
  */
-export function readDates(timestamps: string[], now: Date): (number | null)[] | null {
+export const readDates = (timestamps: string[], now: Date): (number | null)[] | null => readDatesTogether([timestamps], now)?.[0] ?? null;
+
+/** The same for several lists whose dates are all in one format, so that one can settle how to read another. */
+export function readDatesTogether(lists: string[][], now: Date): (number | null)[][] | null {
+  const timestamps = lists.flat();
   const read = (text: string, format: DateFormat) => {
     const time = parseTimestamp(text, format);
     return time !== null && format === "named-month" ? wallClock(new Date(time)) : time;
@@ -61,13 +65,22 @@ export function readDates(timestamps: string[], now: Date): (number | null)[] | 
   const latest = wallClock(now) + ZONES_APART;
   const readings = FORMATS.map((format) => timestamps.map((text, i) => (isDated[i] ? read(text, format) : null)))
     .filter((times) => times.every((time, i) => !isDated[i] || (time !== null && time <= latest)));
+  const split = (times: (number | null)[]) => {
+    let from = 0;
+    return lists.map(({ length }) => times.slice(from, (from += length)));
+  };
   const inOrder = readings.filter((times) => {
-    const known = times.filter((time) => time !== null);
-    return known.every((time, i) => !i || time >= known[i - 1]!);
+    return split(times).every((list) => {
+      const known = list.filter((time) => time !== null);
+      return known.every((time, i) => !i || time >= known[i - 1]!);
+    });
   });
   const [first, ...others] = inOrder.length ? inOrder : readings;
-  return first && others.every((times) => times.every((time, i) => time === first[i])) ? first : null;
+  return first && others.every((times) => times.every((time, i) => time === first[i])) ? split(first) : null;
 }
+
+/** Whether a date comes with a time of day. Without one it would pass for midnight. */
+export const hasClock = (timestamp: string) => /\d{1,2}[:.]\d{2}/.test(timestamp.replace(/\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}/, ""));
 
 export function resolveChronology(timestamps: string[]): Chronology {
   const indices = timestamps.map((_, i) => i);

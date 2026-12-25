@@ -10,11 +10,12 @@ import { renderMarkdown } from "../shared/markdown.ts";
 import { renderText } from "../shared/plain-text.ts";
 import { allPrompts, loadOutput, type OutputSettings, type Prompt, saveOutput, savePrompts } from "../shared/prompts.ts";
 import { suggestFields, withPolicy } from "../shared/redact.ts";
+import { buildTimeline, forTimeline, renderTimeline, timeProblem } from "../shared/timeline.ts";
 import { estimateTokens } from "../shared/tokens.ts";
 import { renderActivity } from "./activity-panel.ts";
 import { canOpen, renderChats } from "./chat-bar.ts";
 import { $ } from "./dom.ts";
-import { summarize, summarizeChanges, summarizeCollection } from "./export-summary.ts";
+import { type ExportSummary, summarize, summarizeChanges, summarizeCollection } from "./export-summary.ts";
 import { chosenRecords, collectionState, renderComparison, renderList } from "./collection-panel.ts";
 import { forgetExports, rememberExport } from "./last-export.ts";
 import { renderNotice } from "./load-panel.ts";
@@ -32,10 +33,16 @@ let output: OutputSettings = { format: "markdown", promptId: null, confirmChat: 
 let savedPrompts: Prompt[] = [];
 let uncopyable: string[] = [];
 /** Works out what to remember of the export on show. Holds its record, so it goes when that does. */
-let exportedNow: (() => LastExport) | null = null;
+let exportedNow: (() => LastExport | null) | null = null;
 export const forgetExport = () => void (exportedNow = null);
 const boundary = crypto.randomUUID().slice(0, 8);
-const RENDERERS: Record<ExportFormat, typeof renderMarkdown> = { markdown: renderMarkdown, text: renderText, json: renderJson };
+const RENDERERS: Record<ExportFormat, typeof renderMarkdown> = { markdown: renderMarkdown, text: renderText, json: renderJson, timeline: renderTimeline };
+
+/** For a timeline, with what keeps it from telling the time. */
+function withTimes(summary: ExportSummary, docs: Parameters<typeof buildTimeline>[0]): ExportSummary {
+  const problem = output.format === "timeline" ? timeProblem(buildTimeline(docs, new Date())) : null;
+  return problem ? { ...summary, checks: [{ text: problem, isFine: false }, ...summary.checks] } : summary;
+}
 
 /** Writes the export again and brings everything that describes it up to date. */
 export function renderOutput(): void {
@@ -48,9 +55,12 @@ export function renderOutput(): void {
   const now = new Date();
   // Redaction keeps the entries in their places, so what is chosen on the original holds for the copy.
   const selection = selectEntries(record, prefs, narrowing, now);
-  const { scope, last } = session;
+  const isTimeline = output.format === "timeline";
+  // A timeline is always of the whole time. It lacks most of the record, so it is no export to compare with either.
+  const { scope, last } = isTimeline ? { scope: "all" as const, last: null } : session;
   const changes = scope === "all" || !last ? null : changesSince(last, scope, record, prefs);
-  const build = (replaced: number, only: Changes | null = changes) => buildExport(redacted.record, prefs, { now, changes: only, boundary, selection, lookalikes: redacted.lookalikes, redacted: enabled ? replaced : null });
+  const shape = (doc: ExportDocument) => (isTimeline ? forTimeline(doc) : doc);
+  const build = (replaced: number, only: Changes | null = changes) => shape(buildExport(redacted.record, prefs, { now, changes: only, boundary, selection, lookalikes: redacted.lookalikes, redacted: enabled ? replaced : null }));
   const render = RENDERERS[output.format];
   // The count goes into the export, and is only known once it has been written.
   const draft = build(0);
@@ -58,18 +68,18 @@ export function renderOutput(): void {
   const replaced = findings.filter(({ finding }) => !finding.kept).length;
   const exported = render(replaced ? build(replaced) : draft, allPrompts(savedPrompts).find(({ id }) => id === output.promptId)?.text);
   session.exported = exported;
-  exportedNow = () => remember({ record, identity: session.recordId, prefs, selection, scope, findings: findings.map(({ finding }) => finding), at: now }, session.latest);
+  exportedNow = () => isTimeline ? null : remember({ record, identity: session.recordId, prefs, selection, scope, findings: findings.map(({ finding }) => finding), at: now }, session.latest);
   showPreview(exported, findings.map(({ finding }) => finding));
   showFindings(findings, policy);
   showSuggestions(enabled && kinds.sensitive ? suggestFields(record.fields, suggestions, new Set([...sensitiveFields, ...policy.sensitiveFields])) : []);
-  const chosen = changes ? draft.fields.length : includedFields(record, prefs).length;
+  const chosen = changes || isTimeline ? draft.fields.length : includedFields(record, prefs).length;
   const entries = draft.entries.length;
   const workNotes = draft.entries.filter(({ kind }) => kind === "work_note");
   const looksForAll = Object.values(kinds).every(Boolean);
   const tokens = estimateTokens(exported);
   const mayCopy = canCopy();
   showCopy(mayCopy, "Your organisation does not allow records of this table to be copied.");
-  const summary = summarize({ doc: draft, record: redacted.record, redaction: enabled ? { replaced, leftIn: findings.length - replaced, looksForAll } : null, tokens });
+  const summary = withTimes(summarize({ doc: draft, record: redacted.record, redaction: enabled ? { replaced, leftIn: findings.length - replaced, looksForAll } : null, tokens }), [draft]);
   showSummary(summary);
   renderChats({
     mayCopy,
@@ -81,7 +91,7 @@ export function renderOutput(): void {
     workNotes,
   });
   $("collect").title = canExport() ? "Keeps this record in memory, as it would be exported now, to compare or export with others" : "Keeps this record in memory, to compare with others only. Your organisation does not allow records of this table to be copied or opened in an AI chat.";
-  $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
+  $("field-count").textContent = isTimeline ? "Activity only" : `${chosen} of ${record.fields.length} fields`;
   $("size").textContent = `${exported.length.toLocaleString()} characters, ~${tokens.toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
   setStatus("");
   renderNotice(record, prefs);
@@ -115,7 +125,8 @@ function renderCollected(): void {
   showPreview(collected, []);
   showCopy(canCopy(), isEmpty ? "" : "Your organisation does not allow some of these records to be copied.");
   const workNotes = records.flatMap(({ doc }) => doc.entries.filter(({ kind }) => kind === "work_note"));
-  const summary = summarizeCollection(records, tokens);
+  const summed = output.format === "timeline" ? records.map((record) => ({ ...record, doc: forTimeline(record.doc) })) : records;
+  const summary = withTimes(summarizeCollection(summed, tokens), summed.map(({ doc }) => doc));
   showSummary(isEmpty ? null : summary);
   renderChats({
     mayCopy: canCopy(),
@@ -140,8 +151,8 @@ function renderPrivacy(chosen: number, { privacy, entries, attachments: { length
     .map((kind) => ({ kind, count: entries.filter((entry) => entry.kind === kind).length }))
     .filter(({ count }) => count)
     .map(({ kind, count }) => `${count} ${{ comment: "comment", work_note: "work note", email: "email" }[kind]}${count === 1 ? "" : "s"}`);
-  const still = [`${chosen} selected ${chosen === 1 ? "field" : "fields"}`, ...kinds, ...(files ? [`${files} attachment ${files === 1 ? "name" : "names"}`] : [])];
-  const text = `Still included: ${new Intl.ListFormat("en").format(still)}.${kinds.length ? " Their full text, authors and dates are copied, and can mention names or values you left out." : ""}`;
+  const still = [...(chosen || output.format !== "timeline" ? [`${chosen} selected ${chosen === 1 ? "field" : "fields"}`] : []), ...kinds, ...(files ? [`${files} attachment ${files === 1 ? "name" : "names"}`] : [])];
+  const text = `Still included: ${new Intl.ListFormat("en").format(still) || "nothing"}.${kinds.length ? " Their full text, authors and dates are copied, and can mention names or values you left out." : ""}`;
   if (summary.textContent !== text) summary.textContent = text;
 }
 

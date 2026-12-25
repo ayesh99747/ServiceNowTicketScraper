@@ -16,7 +16,7 @@ interface State {
   saved: Prompt[];
 }
 
-const FORMAT_NAMES: Record<ExportFormat, string> = { markdown: "Markdown", text: "text", json: "JSON" };
+const FORMAT_NAMES: Record<ExportFormat, string> = { markdown: "Markdown", text: "text", json: "JSON", timeline: "timeline" };
 
 let state: State = { settings: { format: "markdown", promptId: null, confirmChat: false }, saved: [] };
 let confirming = false;
@@ -27,6 +27,7 @@ export function showOutputSettings(next: State): void {
   state = next;
   const prompt = current();
   $<HTMLSelectElement>("format").value = next.settings.format;
+  $("format-note").hidden = next.settings.format !== "timeline";
   const select = $<HTMLSelectElement>("prompt");
   select.replaceChildren(new Option("No prompt", ""), ...allPrompts(next.saved).map(({ id, name, managed }) => new Option(managed ? `${name} (organisation)` : name, id)));
   select.value = prompt?.id ?? "";

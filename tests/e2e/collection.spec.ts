@@ -304,3 +304,17 @@ test("can be put in order, described and brought up to date", async ({ extension
   await open(panel);
   expect(await panel.evaluate("document.querySelector('#collection-about').value")).toBe("One caused the other");
 });
+
+test("becomes one timeline", async ({ extension }, info) => {
+  await add(await visit(extension, "/incident.do", "INC0010001"), 1);
+  const popup = await visit(extension, "/problem.do", "PRB001");
+  await add(popup, 2);
+  await open(popup);
+  await popup.evaluate(`{ const el = document.querySelector("#format"); el.value = "timeline"; el.dispatchEvent(new Event("change")); }`);
+  const text = await preview(popup);
+  expect(text).toMatch(/^# Timeline of collected records\n/);
+  expect(text).toContain("- Relationship: Collected one by one");
+  expect(text).toMatch(/· Record 1 of 2: Incident INC0010001/);
+  expect(text.match(/BEGIN RECORD CONTENT/g)).toHaveLength(1);
+  await info.attach("timeline-collection", { body: await popup.screenshot(), contentType: "image/png" });
+});

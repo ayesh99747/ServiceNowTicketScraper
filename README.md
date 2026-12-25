@@ -250,10 +250,21 @@ Pick a **Format** above the preview:
 - **Markdown** suits most LLMs. Characters that Markdown would act on are escaped, and text that looks like a log, stack trace or code is put in a fenced code block. This goes by the look of the text, so it can miss some or fence an ordinary list of timestamps.
 - **Plain text** leaves the record's text unescaped, and indents it to set it apart from headings.
 - **JSON** is for scripts and tools. Values are exact, and a field that was not loaded is `null` rather than empty.
+- **Timeline** is for incident reviews. See [below](#timeline).
 
 A **Prompt** puts instructions for the LLM before the record. **Summary**, **Troubleshooting** and **Handover** are included. **Edit** changes one, or saves it as a new one. **New**, shown when no prompt is selected, starts from scratch. A built-in prompt you have changed can be reset to the original. A prompt can have up to 20,000 characters. Prompts are not redacted, so do not put sensitive details in them.
 
 The format and prompt stay as you left them, for every table. Presets do not change them.
+
+#### Timeline
+
+**Timeline** writes the activity as one series of events, by day, in Markdown. In a [collection](#collecting-related-records) it puts the events of all the selected records in one order, and says which record each is from.
+
+- **Which events:** the activity you selected, so the [filters](#filtering-activity) apply. Use **Exclude automated entries** to leave out noise. In a collection, that is the activity as it was when you added each record. The dates in Opened (or else Created), Resolved and Closed are events too, if the form shows those fields and they are selected. No other fields are included.
+- **What they are called:** what ServiceNow calls them. Changes of assignment, priority and state are pointed out in the heading. The extension does not guess what a note is about.
+- **Elapsed time** since the previous event is given where both have a date and time that can be read in only one way. Otherwise the export and the summary above the buttons say so. It goes by the times as displayed, so it is an hour off across a clock change.
+- **Quiet periods** are marked if they last at least an hour and a twentieth of the whole time. They mean that the export holds nothing for that time. Something may still have happened, such as entries you filtered out or that have not loaded.
+- **It does not count as an export** for [Changes since last export](#exporting-only-what-changed), because it leaves out most of the record.
 
 ### Redacting sensitive data
 

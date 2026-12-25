@@ -60,6 +60,8 @@ Both adapters are split the same way:
 
 `buildExport` in `src/shared/export.ts` decides what an export says: which fields and entries, the counts and the warnings. `markdown.ts`, `plain-text.ts` and `json.ts` beside it only decide how that is written. For a new format, add a renderer, list it in `RENDERERS` in `export-controller.ts`, `FORMATS` in `prompts.ts` and `FORMAT_NAMES` in `output-bar.ts`, and add the option to `popup.html`.
 
+`timeline.ts` is different: `buildTimeline` puts the entries of one or more documents in one order, and works out the time between them. `forTimeline` leaves in a document only what a timeline says, so that nothing else is counted or redacted for it. Which changes to point out is in `WATCHED` in `activity-filter.ts`.
+
 Record text must never be able to pass for the export's own structure, and placeholders such as `[EMAIL_1]` must come through unchanged, since the preview looks for them. `code-blocks.ts` decides what looks like code. An adapter sets `multiline` on fields that hold free text, and `incomplete` when a warning means that something is missing.
 
 ## Exporting only changes

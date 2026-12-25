@@ -42,15 +42,31 @@ function repeatKey(entry: ActivityEntry): string | null {
   return entry.text ? JSON.stringify([entry.kind, entry.author, said]) : null;
 }
 
-const ASSIGNMENT = ["assigned_to", "assignment_group"];
+/** Labels of the fields whose changes matter most, in the user's language where the form shows them. In lower case. */
+export interface Watched {
+  assignment: string[];
+  priority: string[];
+  state: string[];
+}
+const WATCHED: Record<keyof Watched, { names: string[]; labels: string[] }> = {
+  assignment: { names: ["assigned_to", "assignment_group"], labels: ["assigned to", "assignment group"] },
+  priority: { names: ["priority"], labels: ["priority"] },
+  state: { names: ["state", "incident_state", "problem_state"], labels: ["state", "incident state", "problem state"] },
+};
+export function watchedIn(fields: RecordSnapshot["fields"]): Watched {
+  const labelsOf = ({ names, labels }: { names: string[]; labels: string[] }) => [...new Set([...labels, ...fields.filter(({ name }) => names.includes(name)).map(({ label }) => words(label))])];
+  return { assignment: labelsOf(WATCHED.assignment), priority: labelsOf(WATCHED.priority), state: labelsOf(WATCHED.state) };
+}
+/** Whether an entry says that one of these fields changed. */
+export const changesField = ({ kind, changes, text }: ActivityEntry, labels: string[]): boolean =>
+  changes.some(({ field }) => labels.includes(words(field))) ||
+  // Workspaces show field changes as plain lines.
+  (kind === "field_change" && text.split("\n").map(words).some((line) => labels.some((label) => line === label || line.startsWith(`${label}:`) || line.startsWith(`${label} `))));
+
 /** Position of the last entry that changed who the record is assigned to, or -1. */
 function lastReassignment({ fields, activity }: RecordSnapshot): number {
-  const labels = new Set(["assigned to", "assignment group", ...fields.filter(({ name }) => ASSIGNMENT.includes(name)).map(({ label }) => words(label))]);
-  return activity.entries.findLastIndex(({ kind, changes, text }) =>
-    changes.some(({ field }) => labels.has(words(field))) ||
-    // Workspaces show field changes as plain lines.
-    (kind === "field_change" && text.split("\n").map(words).some((line) => [...labels].some((label) => line === label || line.startsWith(`${label}:`) || line.startsWith(`${label} `)))),
-  );
+  const { assignment } = watchedIn(fields);
+  return activity.entries.findLastIndex((entry) => changesField(entry, assignment));
 }
 
 const CUSTOMER = ["caller_id", "requested_for", "opened_for", "contact", "consumer"];

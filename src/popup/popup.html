@@ -168,11 +168,13 @@
                 <option value="markdown">Markdown</option>
                 <option value="text">Plain text</option>
                 <option value="json">JSON</option>
+                <option value="timeline">Timeline</option>
               </select>
               <label for="prompt">Prompt</label>
               <select id="prompt" title="Instructions for the LLM, placed before the record"></select>
               <button type="button" id="prompt-edit" class="link">New</button>
             </div>
+            <p id="format-note" class="muted" hidden>Activity in order, with the time between events, and when the record was opened, resolved and closed if those fields are selected. No other fields.</p>
             <div id="scope-row" class="row record-only" hidden>
               <label for="scope">Include</label>
               <select id="scope" title="Compares with what was last copied or pasted into a chat from this tab">

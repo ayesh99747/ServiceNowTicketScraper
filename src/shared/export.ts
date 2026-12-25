@@ -1,9 +1,9 @@
-import { noNarrowing, type Selection, selectEntries } from "./activity-filter.ts";
+import { noNarrowing, type Selection, selectEntries, type Watched, watchedIn } from "./activity-filter.ts";
 import type { Changes } from "./last-export.ts";
 import { includesActivity, isSelected, selectedFields, type TablePreferences } from "./preferences.ts";
 import type { Attachment, ActivityEntry, ActivityKind, ExtractedField, RecordSnapshot } from "./types.ts";
 
-export type ExportFormat = "markdown" | "text" | "json";
+export type ExportFormat = "markdown" | "text" | "json" | "timeline";
 
 export interface ExportContext {
   now: Date;
@@ -45,6 +45,8 @@ export interface ExportDocument {
   entries: ActivityEntry[];
   attachments: Attachment[];
   warnings: string[];
+  /** To tell which changes to point out. Never exported. Missing from what was collected before there were timelines. */
+  watched?: Watched;
 }
 
 export const singleLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -144,6 +146,7 @@ export function buildExport(record: RecordSnapshot, prefs: TablePreferences, { n
     wantsActivity,
     entries,
     attachments,
+    watched: watchedIn(record.fields),
     warnings: [
       ...warnings,
       ...(found.length ? [lookalikeNote(found)] : []),

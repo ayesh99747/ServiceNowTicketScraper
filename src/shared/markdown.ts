@@ -28,7 +28,7 @@ function fence(code: string): string {
 }
 
 /** Quoting keeps multi-line record text from being read as part of the document's own structure. */
-function quote(text: string): string {
+export function quote(text: string): string {
   return splitCode(text)
     .map((block) => (block.code ? fence(block.text) : block.text.split("\n").map(escapeLine).join("\n")))
     .join("\n\n")
@@ -37,7 +37,7 @@ function quote(text: string): string {
     .join("\n");
 }
 
-const inline = (text: string) => escapeInline(singleLine(text));
+export const inline = (text: string) => escapeInline(singleLine(text));
 
 function renderField(field: ExtractedField): string {
   const value = field.unread ? "_(not loaded)_" : field.value ? inline(field.value) : "_(empty)_";

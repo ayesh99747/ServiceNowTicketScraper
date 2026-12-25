@@ -6,6 +6,7 @@ import { jsonOf, stringify, VERSION } from "./json.ts";
 import { COLLECTION } from "./limits.ts";
 import { markOf } from "./last-export.ts";
 import { escapeInline, renderMarkdown } from "./markdown.ts";
+import { renderTimelines } from "./timeline.ts";
 import { renderText } from "./plain-text.ts";
 import type { TablePreferences } from "./preferences.ts";
 import type { Ledger, Redacted } from "./redact.ts";
@@ -113,6 +114,7 @@ export function renderCollection(records: Collected[], format: ExportFormat, { n
     });
   }
   const facts = [["Records", String(docs.length)], ["Relationship", related], ...(first ? [["Primary record", `Record ${first}, which the user marked as the main one`]] : []), ["Exported", utc(now)], ["Age", AGE], ["Redaction", redacted ? `${redaction}. ${placeholders}` : redaction]];
+  if (format === "timeline") return renderTimelines(docs, { now, prompt: task, facts: facts.map(([label, value]) => [label!, value!]) });
   if (format === "text") {
     return [...(task ? [`TASK\n${task}\n`] : []), `RECORD COLLECTION\n=================\n\n${facts.map((fact) => fact.join(": ")).join("\n")}\n`, ...docs.map((doc) => renderText(doc))].join("\n");
   }

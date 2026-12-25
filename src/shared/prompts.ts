@@ -64,7 +64,7 @@ export interface OutputSettings {
   /** Shows a summary of the export and asks before it goes to a chat. */
   confirmChat: boolean;
 }
-const FORMATS: ExportFormat[] = ["markdown", "text", "json"];
+const FORMATS: ExportFormat[] = ["markdown", "text", "json", "timeline"];
 const OUTPUT_KEY = "output";
 /** The user's own prompts, and their versions of the built-in ones under the same id. */
 const PROMPTS_KEY = "prompts";

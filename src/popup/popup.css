@@ -145,6 +145,7 @@ legend:has(.choice) { width: 100%; padding: 7px 0 0; }
 .output-bar .row { display: flex; align-items: center; gap: 10px; }
 .output-bar select, .output-bar input, .output-bar textarea { min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 #prompt, #scope { flex: 1; }
+#format-note { margin: 6px 0 0; }
 #scope-row { margin-top: 6px; }
 #scope-note { flex: none; }
 #changes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-top: 4px; }
