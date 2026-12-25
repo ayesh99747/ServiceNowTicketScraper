@@ -7,6 +7,8 @@ export interface FrameReport {
   /** Which load of which page this is, unique across tabs. Added on arrival, since a page cannot know it. */
   documentId?: string;
   snapshot: RecordSnapshot | null;
+  /** Host name of the page, or empty for a frame that has none of its own. */
+  instance: string;
   /** False for frames with no size, which the user cannot see. */
   visible: boolean;
   /** What the user can do when no record was found, if the page gives a clue. */

@@ -34,6 +34,7 @@ function serve(port: chrome.runtime.Port): () => void {
     snapshot = fillUnread(extractRecord(document), snapshot);
     return {
       snapshot,
+      instance: location.hostname,
       visible: window.innerWidth > 0 && window.innerHeight > 0,
       hint: window === window.top ? emptyPageHint(document) : null,
       canOpenForm: (!snapshot || !!snapshot.partial) && !!unopenedFormTab(document),

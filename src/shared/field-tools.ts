@@ -1,3 +1,4 @@
+import { loadSetting, type Place, saveSetting } from "./instances.ts";
 import { setSelected, type TablePreferences } from "./preferences.ts";
 import type { ExtractedField } from "./types.ts";
 
@@ -16,10 +17,5 @@ export function selectPopulated(prefs: TablePreferences, fields: ExtractedField[
 }
 
 /** Pins are kept apart from the selection, so that switching preset does not move fields around. */
-const pinsKey = (table: string) => `pinned:${table}`;
-
-export async function loadPins(table: string): Promise<Set<string>> {
-  const key = pinsKey(table);
-  return new Set((await chrome.storage.local.get<Record<string, string[] | undefined>>(key))[key]);
-}
-export const savePins = (table: string, names: Iterable<string>) => chrome.storage.local.set({ [pinsKey(table)]: [...names] });
+export const loadPins = async (place: Place) => new Set((await loadSetting<string[]>("pinned", place)).value);
+export const savePins = (place: Place, names: Iterable<string>) => saveSetting("pinned", place, [...names]);

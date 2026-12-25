@@ -47,8 +47,8 @@ test("offers the organisation's presets for this table, and never saves them as 
       local: { get: async () => local, set: async (items: object) => void Object.assign(local, items) },
     },
   } as unknown as typeof chrome;
-  const loaded = await loadPresets("incident");
+  const loaded = await loadPresets({ table: "incident" });
   assert.deepEqual(loaded.map(({ name, managed }) => [name, managed]), [["RCA", true], ["Mine", undefined]]);
-  assert.deepEqual(names(await savePresets("incident", [...loaded, preset("New")])), ["RCA", "Mine", "New"]);
+  assert.deepEqual(names(await savePresets({ table: "incident" }, [...loaded, preset("New")])), ["RCA", "Mine", "New"]);
   assert.deepEqual(names(local["presets:incident"] as Preset[]), ["Mine", "New"]);
 });

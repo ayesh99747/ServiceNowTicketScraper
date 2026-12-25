@@ -44,10 +44,10 @@ test("remembers the selection separately for each table", async ({ extension }) 
   await expect.poll(() => popup.text("#field-count")).toBe("1 of 10 fields");
   expect(await popup.evaluate(`document.querySelector('${box("state")}').checked`)).toBe(true);
 
-  // Only field names and toggles are stored, never anything from the record.
+  // Only the host name, field names and toggles are stored, never anything from the record.
   const stored = await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)");
-  expect(Object.keys(JSON.parse(stored))).toEqual(["table:incident"]);
-  expect(stored).not.toMatch(/INC0010001|Abel|In Progress|localhost/);
+  expect(Object.keys(JSON.parse(stored))).toEqual(["instance:localhost:table:incident"]);
+  expect(stored).not.toMatch(/INC0010001|Abel|In Progress/);
 
   await popup.click("#select-all");
   expect(await popup.text("#field-count")).toBe("10 of 10 fields");
@@ -301,9 +301,9 @@ test("saves presets separately for each table", async ({ extension }, info) => {
   expect(await popup.text("#field-count")).toBe("9 of 10 fields");
 
   const stored = await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)");
-  const names = (table: string) => JSON.parse(stored)[`presets:${table}`].map((p: { name: string }) => p.name);
+  const names = (table: string) => JSON.parse(stored)[`instance:localhost:presets:${table}`].map((p: { name: string }) => p.name);
   expect([names("incident"), names("problem")]).toEqual([["Troubleshooting"], ["Customer response"]]);
-  expect(stored).not.toMatch(/INC0010001|Abel|In Progress|localhost/);
+  expect(stored).not.toMatch(/INC0010001|Abel|In Progress/);
 });
 
 test("keeps presets from when all tables shared one list", async ({ extension }) => {
@@ -395,8 +395,8 @@ test("suggests redactions, lets the user review them, and copies the result", as
   popup = await open();
   expect(await popup.text("#preview")).not.toMatch(/abel|INC0010001/i);
   const stored = await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)");
-  expect(JSON.parse(stored)["sensitive:incident"]).toEqual(["caller_id"]);
-  expect(JSON.parse(stored)["sensitive:problem"]).toBeUndefined();
+  expect(JSON.parse(stored)["instance:localhost:sensitive:incident"]).toEqual(["caller_id"]);
+  expect(JSON.parse(stored)["instance:localhost:sensitive:problem"]).toBeUndefined();
   expect(stored).not.toMatch(/INC0010001|Abel|example\.com/);
 });
 
@@ -472,7 +472,7 @@ test("searches, filters, pins and selects fields by section", async ({ extension
   await info.attach("pinned", { body: await popup.screenshot(), contentType: "image/png" });
   popup = await open();
   expect((await listed())[0]).toBe("duration");
-  expect(JSON.parse(await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)"))["pinned:incident"]).toEqual(["duration"]);
+  expect(JSON.parse(await popup.evaluate<string>("chrome.storage.local.get().then(JSON.stringify)"))["instance:localhost:pinned:incident"]).toEqual(["duration"]);
   await popup.click('[data-field="duration"] .pin');
   expect((await listed())[0]).toBe("number");
 });

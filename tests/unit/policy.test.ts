@@ -14,7 +14,7 @@ const redaction = { enabled: true, patterns: ["EMP-####", "x"], domains: ["https
 
 test("adds the organisation's redaction to the user's, for this table only", async () => {
   stub({ redaction }, { redaction: { patterns: ["C-##"], domains: [] } });
-  const { settings, sensitiveFields, policy } = await loadRedaction("incident");
+  const { settings, sensitiveFields, policy } = await loadRedaction({ table: "incident" });
   assert.deepEqual([...policy.sensitiveFields], ["caller_id"]);
   assert.deepEqual([settings.patterns, [...sensitiveFields]], [["C-##"], []]);
   const both = withPolicy(settings, policy);
@@ -22,16 +22,16 @@ test("adds the organisation's redaction to the user's, for this table only", asy
 });
 test("starts redaction as the organisation says, until the user decides", async () => {
   stub({ redaction });
-  assert.equal((await loadRedaction("incident")).settings.enabled, true);
+  assert.equal((await loadRedaction({ table: "incident" })).settings.enabled, true);
   stub({ redaction }, { redaction: { enabled: false } });
-  assert.equal((await loadRedaction("incident")).settings.enabled, false);
+  assert.equal((await loadRedaction({ table: "incident" })).settings.enabled, false);
   stub(null);
-  assert.equal((await loadRedaction("incident")).settings.enabled, false);
+  assert.equal((await loadRedaction({ table: "incident" })).settings.enabled, false);
 });
 test("copes with a policy of the wrong shape", async () => {
   for (const wrong of [null, "x", 1, [], { patterns: "x", domains: [1], sensitiveFields: {} }]) {
     stub({ redaction: wrong, prompts: wrong });
-    const { policy } = await loadRedaction("incident");
+    const { policy } = await loadRedaction({ table: "incident" });
     assert.deepEqual([policy.patterns, policy.domains, policy.sensitiveFields.size], [[], [], 0]);
     assert.deepEqual((await loadOutput()).saved, []);
   }

@@ -90,6 +90,14 @@ The date range, entry limit and checkboxes are remembered for the table and save
 
 The export says which filters were used, so the LLM does not take a part for the whole. It does not repeat the author or keywords there.
 
+### Settings per instance
+
+Every ServiceNow instance has its own settings, so what you choose on development never changes production or another organisation's instance. That covers the choices for each table, presets, pinned fields and sensitive fields. Instances are told apart by their address.
+
+Up to version 1.8.0 all instances shared these. Those settings are kept as the starting point: each instance uses them until you change something there.
+
+The export format, prompts, what to redact, ID formats and internal domains are the same everywhere, and so are an organisation's own presets and sensitive fields. To copy presets to another instance, **Export** them on one and **Import** them on the other.
+
 ### Presets
 
 A preset saves the selected fields, activity types and filters, and options under a name, for example "Customer response" with the descriptions and customer-facing comments, or "Troubleshooting" with the description, configuration item and work notes.
@@ -233,7 +241,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | `activeTab` | Read a tab, only after you click the extension there |
 | `scripting` | Run the reader in that tab and its frames |
 | `sidePanel` | Stay open beside the page when you pin it |
-| `storage` | Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, prompts you write, and your redaction settings: ID formats, domains and names of sensitive fields. Never record values |
+| `storage` | Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, prompts you write, and your redaction settings: ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values |
 
 It asks for no access to your ServiceNow address, so it works on any instance. The only sites it has standing access to are the four LLMs, where it does nothing but paste when you click a button. On its way there the record is held in memory, and is never saved to disk.
 

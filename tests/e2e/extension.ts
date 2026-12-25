@@ -73,11 +73,13 @@ export class Extension {
     return (await this.#browser.send("Target.getTargets")).targetInfos.filter((t) => t.url.endsWith(page));
   }
 
-  /** Clicks the toolbar icon on the tab at `path`, or on the first tab from the test server. */
+  /** Clicks the toolbar icon on the tab at `path`, which can be a full address, or on the first tab from the test server. */
   async clickIcon(path = ""): Promise<void> {
     const { extensions } = await this.#browser.send("Extensions.getExtensions");
     const { targetInfos } = await this.#browser.send("Target.getTargets", { filter: [{ type: "tab" }] });
-    const tab = targetInfos.find((t) => t.url.startsWith(this.url + path))!;
+    const wanted = path.startsWith("http") ? path : this.url + path;
+    // Stand-ins for other sites are on names such as dev.localhost.
+    const tab = targetInfos.find((t) => t.url.startsWith(wanted)) ?? targetInfos.find((t) => t.url.replace(/\/\/[^/]+\.localhost/, "//localhost").startsWith(wanted))!;
     await this.#browser.send("Extensions.triggerAction", { id: extensions[0]!.id, targetId: tab.targetId });
   }
 

@@ -1,3 +1,4 @@
+import { loadSetting, type Place, saveSetting } from "./instances.ts";
 import type { ActivityKind, ExtractedField } from "./types.ts";
 
 export const PERIODS = ["all", "1d", "7d", "30d", "90d", "reassigned", "customer"] as const;
@@ -76,17 +77,12 @@ const REVEALS_FIELDS: ActivityKind[] = ["field_change", "other"];
 export const isWithheldByPrivacy = (prefs: TablePreferences, kind: ActivityKind) => prefs.privacy && REVEALS_FIELDS.includes(kind);
 export const includesActivity = (prefs: TablePreferences, kind: ActivityKind) => prefs.activity[kind] && !isWithheldByPrivacy(prefs, kind);
 
-const storageKey = (table: string) => `table:${table}`;
-
-export async function loadPreferences(table: string): Promise<TablePreferences> {
-  const key = storageKey(table);
-  const stored = (await chrome.storage.local.get(key))[key] as Partial<TablePreferences> | undefined;
+export async function loadPreferences(place: Place): Promise<TablePreferences> {
+  const { value: stored } = await loadSetting<Partial<TablePreferences>>("table", place);
   const defaults = defaultPreferences();
   // Choices from before attachments could be read must not start exporting them, unless they were to export everything.
   const attachments = stored?.attachments ?? stored?.selectByDefault ?? defaults.attachments;
   return { ...defaults, ...stored, attachments, activity: { ...defaults.activity, ...stored?.activity }, activityFilter: { ...defaults.activityFilter, ...stored?.activityFilter } };
 }
 
-export async function savePreferences(table: string, prefs: TablePreferences): Promise<void> {
-  await chrome.storage.local.set({ [storageKey(table)]: prefs });
-}
+export const savePreferences = (place: Place, prefs: TablePreferences) => saveSetting("table", place, prefs);

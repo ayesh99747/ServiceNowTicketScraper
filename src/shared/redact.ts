@@ -1,3 +1,4 @@
+import { loadSetting, type Place, saveSetting } from "./instances.ts";
 import { detect, KINDS, mergeSpans, type Kind, type Span } from "./detect.ts";
 import { listOf, propertiesOf, readPolicy, textsOf } from "./policy.ts";
 import type { ExtractedField, RecordSnapshot } from "./types.ts";
@@ -154,7 +155,6 @@ export const normalized = (text: string) => text.replace(/\s+/g, " ").trim().toL
 const keyOf = (kind: Kind, text: string) => `${kind}:${normalized(text)}`;
 
 const SETTINGS_KEY = "redaction";
-const fieldsKey = (table: string) => `sensitive:${table}`;
 
 /** What the organisation always adds to the user's own settings. */
 export interface RedactionPolicy {
@@ -171,13 +171,14 @@ export const withPolicy = (settings: RedactionSettings, policy: RedactionPolicy)
   domains: [...new Set([...policy.domains, ...settings.domains])],
 });
 
-export async function loadRedaction(table: string): Promise<{ settings: RedactionSettings; sensitiveFields: Set<string>; policy: RedactionPolicy }> {
-  const stored = await chrome.storage.local.get([SETTINGS_KEY, fieldsKey(table)]);
+export async function loadRedaction(place: Place): Promise<{ settings: RedactionSettings; sensitiveFields: Set<string>; policy: RedactionPolicy }> {
+  const stored = await chrome.storage.local.get(SETTINGS_KEY);
+  const sensitive = await loadSetting<string[]>("sensitive", place);
   const saved = stored[SETTINGS_KEY] as Partial<RedactionSettings> | undefined;
   const given = propertiesOf(await readPolicy("redaction"));
   // Only where the user starts from: once they change a redaction setting, theirs counts.
   const defaults = { ...defaultRedaction(), enabled: given["enabled"] === true };
-  const marked = listOf(given["sensitiveFields"]).map(propertiesOf).filter((entry) => String(entry["table"]).toLowerCase() === table);
+  const marked = listOf(given["sensitiveFields"]).map(propertiesOf).filter((entry) => String(entry["table"]).toLowerCase() === place.table);
   return {
     policy: {
       patterns: parsePatterns(textsOf(given["patterns"]).join("\n")),
@@ -185,11 +186,11 @@ export async function loadRedaction(table: string): Promise<{ settings: Redactio
       sensitiveFields: new Set(marked.flatMap((entry) => textsOf(entry["fields"]))),
     },
     settings: { ...defaults, ...saved, kinds: { ...defaults.kinds, ...saved?.kinds } },
-    sensitiveFields: new Set(stored[fieldsKey(table)] as string[] | undefined),
+    sensitiveFields: new Set(sensitive.value),
   };
 }
 export const saveRedaction = (settings: RedactionSettings) => chrome.storage.local.set({ [SETTINGS_KEY]: settings });
-export const saveSensitiveFields = (table: string, names: Iterable<string>) => chrome.storage.local.set({ [fieldsKey(table)]: [...names] });
+export const saveSensitiveFields = (place: Place, names: Iterable<string>) => saveSetting("sensitive", place, [...names]);
 
 /** Shortest ID format or domain accepted. Anything less would match half the text. */
 const MIN_FORMAT = 3;

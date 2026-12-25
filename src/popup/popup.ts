@@ -1,4 +1,5 @@
 import { noNarrowing, type Narrowing, selectEntries, type Selection } from "../shared/activity-filter.ts";
+import type { Place } from "../shared/instances.ts";
 import { loadPins, savePins, selectPopulated } from "../shared/field-tools.ts";
 import { buildExport, type ExportFormat, includedAttachments, includedEntries, includedFields, recordWarnings } from "../shared/export.ts";
 import { renderJson } from "../shared/json.ts";
@@ -41,6 +42,9 @@ let keptValues = new Set<string>();
 let narrowing: Narrowing = noNarrowing();
 let keptFor = "";
 let documentId = "";
+/** Host name of the page the record is on. */
+let instance = "";
+const place = (table: string): Place => ({ table, instance });
 /** Names of the fields listed first on this table. */
 let pinned = new Set<string>();
 let output: OutputSettings = { format: "markdown", promptId: null };
@@ -59,9 +63,9 @@ const showPresets = (current: TablePreferences) => renderPresets({ presets, acti
 
 /** Replaces the choices as a whole, unlike `update`, which follows a control the user just changed. */
 function replaceChoices(next: TablePreferences): void {
-  if (!record) return;
+  if (!record || !prefs) return;
   prefs = next;
-  void savePreferences(record.table, next);
+  void savePreferences(place(record.table), next);
   renderRecord(record, next, true);
 }
 
@@ -70,7 +74,7 @@ function update(change: (prefs: TablePreferences) => TablePreferences): void {
   prefs = change(prefs);
   const preset = activePreset(prefs);
   if (preset) prefs = { ...prefs, preset: { id: preset.id, edited: differs(prefs, preset, record.fields) } };
-  void savePreferences(record.table, prefs);
+  void savePreferences(place(record.table), prefs);
   showPresets(prefs);
   showSelection(prefs);
   renderOutput();
@@ -89,7 +93,7 @@ function toggleSensitive(name: string): void {
   if (!record || !prefs) return;
   sensitiveFields = new Set(sensitiveFields);
   if (!sensitiveFields.delete(name)) sensitiveFields.add(name);
-  void saveSensitiveFields(record.table, sensitiveFields);
+  void saveSensitiveFields(place(record.table), sensitiveFields);
   renderFields(prefs, record.fields);
   renderOutput();
 }
@@ -98,7 +102,7 @@ function togglePin(name: string): void {
   if (!record || !prefs) return;
   pinned = new Set(pinned);
   if (!pinned.delete(name)) pinned.add(name);
-  void savePins(record.table, pinned);
+  void savePins(place(record.table), pinned);
   renderFields(prefs, record.fields);
 }
 
@@ -212,7 +216,8 @@ async function onPageChange(state: PageState): Promise<void> {
   requestRest = state.loadRest;
   openForm = state.openForm;
   lastState = state;
-  const changedTable = next?.table !== record?.table;
+  const changedTable = next?.table !== record?.table || (!!best && best.instance !== instance);
+  instance = best?.instance ?? "";
   record = next;
   if (!next) {
     if (openForm) {
@@ -230,13 +235,15 @@ async function onPageChange(state: PageState): Promise<void> {
     exported = "";
     $<HTMLButtonElement>("copy").disabled = true;
     if (changedTable) showMessage("Reading the page…");
-    const stored = await loadPreferences(next.table);
-    const saved = await loadPresets(next.table, stored.preset?.id);
-    const protection = await loadRedaction(next.table);
-    const pins = await loadPins(next.table);
+    const from = instance;
+    const at = place(next.table);
+    const stored = await loadPreferences(at);
+    const saved = await loadPresets(at, stored.preset?.id);
+    const protection = await loadRedaction(at);
+    const pins = await loadPins(at);
     await outputReady;
     // A newer report may have arrived while loading. It rendered nothing, so carry on with it.
-    if ((record as RecordSnapshot | null)?.table !== next.table) return;
+    if ((record as RecordSnapshot | null)?.table !== next.table || instance !== from) return;
     if (!prefs) {
       presets = saved;
       redaction = protection.settings;
@@ -301,26 +308,26 @@ setUpPresets({
   async create(name) {
     if (!record || !prefs) return;
     const preset = { id: crypto.randomUUID(), name, ...capture(prefs, record.fields) };
-    presets = await savePresets(record.table, [...presets, preset]);
+    presets = await savePresets(place(record.table), [...presets, preset]);
     replaceChoices(applyPreset(preset));
   },
   async update() {
     const current = prefs && activePreset(prefs);
     if (!record || !prefs || !current) return;
     const preset = { ...current, ...capture(prefs, record.fields) };
-    presets = await savePresets(record.table, presets.map((other) => (other.id === preset.id ? preset : other)));
+    presets = await savePresets(place(record.table), presets.map((other) => (other.id === preset.id ? preset : other)));
     replaceChoices(applyPreset(preset));
   },
   async rename(name) {
     if (!record || !prefs) return;
     const id = prefs.preset?.id;
-    presets = await savePresets(record.table, presets.map((preset) => (preset.id === id ? { ...preset, name } : preset)));
+    presets = await savePresets(place(record.table), presets.map((preset) => (preset.id === id ? { ...preset, name } : preset)));
     showPresets(prefs);
   },
   async remove() {
     if (!record || !prefs) return;
     const id = prefs.preset?.id;
-    presets = await savePresets(record.table, presets.filter((preset) => preset.id !== id));
+    presets = await savePresets(place(record.table), presets.filter((preset) => preset.id !== id));
     replaceChoices(defaultPreferences());
   },
   exportFile() {
@@ -334,9 +341,10 @@ setUpPresets({
   async importFile(text) {
     let here = 0;
     let elsewhere = 0;
+    const target = instance; // The user may move on while this runs.
     for (const [table, incoming] of Map.groupBy(readPresetFile(text), (preset) => preset.table)) {
-      const existing = await loadPresets(table);
-      const saved = await savePresets(table, addPresets(existing, incoming));
+      const existing = await loadPresets({ table, instance: target });
+      const saved = await savePresets({ table, instance: target }, addPresets(existing, incoming));
       const added = saved.length - existing.length;
       if (table !== record?.table) elsewhere += added;
       else {

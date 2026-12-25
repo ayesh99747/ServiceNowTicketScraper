@@ -1,4 +1,5 @@
 import { type ActivityFilter, defaultPreferences, isSelected, LIMITS, PERIODS, type TablePreferences } from "./preferences.ts";
+import { loadSetting, type Place, saveSetting } from "./instances.ts";
 import { listOf, propertiesOf, readPolicy } from "./policy.ts";
 import type { ActivityKind, ExtractedField } from "./types.ts";
 
@@ -83,7 +84,6 @@ export function nameProblem(name: string, presets: { id: string; name: string }[
   return presets.some((preset) => preset.id !== ownId && preset.name.toLowerCase() === wanted) ? `A ${kind} with this name already exists.` : null;
 }
 
-const storageKey = (table: string) => `presets:${table}`;
 /** Version 1.3.0 kept one list for all tables. */
 const SHARED_KEY = "presets";
 
@@ -134,21 +134,21 @@ async function loadManaged(table: string): Promise<Preset[]> {
 const byName = (presets: Preset[]) => presets.toSorted((a, b) => a.name.localeCompare(b.name));
 
 /** `inUse` is the preset this table's saved choices came from, if any. */
-export async function loadPresets(table: string, inUse?: string): Promise<Preset[]> {
-  const key = storageKey(table);
-  const stored = await chrome.storage.local.get<Record<string, Preset[] | undefined>>([key, SHARED_KEY]);
-  const own = [...(await loadManaged(table)), ...(stored[key] ?? [])];
-  const shared = stored[SHARED_KEY];
+export async function loadPresets(place: Place, inUse?: string): Promise<Preset[]> {
+  const saved = await loadSetting<Preset[]>("presets", place);
+  const own = [...(await loadManaged(place.table)), ...(saved.value ?? [])];
+  if (saved.own) return own;
+  const shared = (await chrome.storage.local.get<Record<string, Preset[] | undefined>>(SHARED_KEY))[SHARED_KEY];
   // The old list does not say where its presets were made. The first table found using one gets them all.
   if (!shared?.some(({ id }) => id === inUse)) return own;
-  const all = await savePresets(table, [...own, ...shared]);
+  const all = await savePresets({ table: place.table }, [...own, ...shared]);
   await chrome.storage.local.remove(SHARED_KEY);
   return all;
 }
 
 /** Saves the user's own, and returns them after the organisation's. */
-export async function savePresets(table: string, presets: Preset[]): Promise<Preset[]> {
+export async function savePresets(place: Place, presets: Preset[]): Promise<Preset[]> {
   const own = byName(presets.filter((preset) => !preset.managed));
-  await chrome.storage.local.set({ [storageKey(table)]: own });
+  await saveSetting("presets", place, own);
   return [...presets.filter((preset) => preset.managed), ...own];
 }
