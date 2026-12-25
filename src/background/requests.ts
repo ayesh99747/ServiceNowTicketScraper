@@ -1,6 +1,7 @@
 import { isClear, loadAiPolicy, obstacles } from "../shared/ai-policy.ts";
 import { type Chat, type ChatEndedMessage, type ChatOutcome, type ChatRequest, CHATS } from "../shared/chats.ts";
 import { CHAT } from "../shared/limits.ts";
+import { forgetLast, saveLast } from "../shared/last-export.ts";
 import { read, remove, write } from "../shared/storage.ts";
 import { deliver } from "./deliver.ts";
 
@@ -50,12 +51,24 @@ async function drop(waiting: Waiting, outcome: ChatOutcome): Promise<void> {
   tell(waiting.id, outcome);
 }
 
+/** Not for a tab that has closed meanwhile, which would keep it until Chrome is closed. */
+async function keepLast({ tabId, last }: ChatRequest): Promise<void> {
+  try {
+    await chrome.tabs.get(tabId);
+    await saveLast(tabId, last);
+  } catch {
+    // The next export is then of more than it needs to be, but lacks nothing.
+  }
+}
+export const tabClosed = (tabId: number) => forgetLast(tabId);
+
 /** Not awaited by the steps: it can take minutes, and another record may be sent meanwhile. */
 async function start(chat: Chat, request: ChatRequest): Promise<void> {
   const stop = new AbortController();
   underWay.set(request.id, { request, stop });
   const outcome = await deliver(chat, request, stop.signal);
   underWay.delete(request.id);
+  if (outcome === "pasted") await keepLast(request);
   tell(request.id, outcome);
 }
 

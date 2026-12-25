@@ -1,5 +1,6 @@
 import { type AiPolicy, isClear, loadAiPolicy, obstacles, type PasteFacts } from "../shared/ai-policy.ts";
 import { type CancelChatMessage, type Chat, type ChatEndedMessage, type ChatOutcome, CHATS, type OpenChatMessage } from "../shared/chats.ts";
+import type { LastExport } from "../shared/last-export.ts";
 import type { ActivityEntry } from "../shared/types.ts";
 import { askForReview, setUpReview } from "./chat-review.ts";
 import { $ } from "./dom.ts";
@@ -27,6 +28,8 @@ export interface ChatExport {
 }
 interface Ready {
   text: string;
+  /** To be remembered once it was pasted. */
+  last: LastExport;
   tabId: number;
 }
 
@@ -125,7 +128,7 @@ function chatButton({ id, name }: Chat, onClick: () => void): HTMLButtonElement 
   return button;
 }
 
-async function open({ id: chatId, name, origins }: Chat, { text, tabId }: Ready, facts: PasteFacts, mayCopy: boolean): Promise<void> {
+async function open({ id: chatId, name, origins }: Chat, { text, tabId, last }: Ready, facts: PasteFacts, mayCopy: boolean): Promise<void> {
   const id = crypto.randomUUID();
   // Access comes with the extension, so Chrome asks only if the user has limited it since.
   // All three start at once: it can only ask in direct response to a click, and the popup may close at any moment.
@@ -135,7 +138,7 @@ async function open({ id: chatId, name, origins }: Chat, { text, tabId }: Ready,
     setStatus(`Not opened: ${reason}.${(await copied) ? " Copied to clipboard instead." : ""}`, true);
   };
   requests.set(id, { name, fail: (reason) => void fail(reason) });
-  const accepted = ask({ type: "open-chat", request: { id, chatId, tabId, text, copied: mayCopy, facts } });
+  const accepted = ask({ type: "open-chat", request: { id, chatId, tabId, text, last, copied: mayCopy, facts } });
   const allowed = await chrome.permissions.request({ origins }).catch(() => false);
   if (!(await accepted)) return fail(`${name} could not be opened`);
   if (allowed) return;

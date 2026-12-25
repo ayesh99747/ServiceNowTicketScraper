@@ -54,7 +54,7 @@ test("follows a request from acceptance to its end", async () => {
     },
     alarms: { onAlarm: { addListener: (listener: Listener) => (onAlarm = listener) }, create: async (name: string, { when }: { when: number }) => void alarms.set(name, when), clear: async (name: string) => alarms.delete(name) },
     // Without an id there is no tab to paste into, which ends it there.
-    tabs: { create: async ({ url }: { url: string }) => (opened.push(url), {}) },
+    tabs: { onRemoved: { addListener: () => {} }, create: async ({ url }: { url: string }) => (opened.push(url), {}) },
   } as unknown as typeof chrome;
   const settle = () => new Promise((done) => setTimeout(done, 20));
   const send = (message: object) => new Promise((answer) => void (onMessage(message, {}, answer) === true || answer("ignored")));

@@ -68,6 +68,23 @@ Searching and filtering only change what is listed. A selected field is still ex
 
 Selections are remembered for the table, including those made by **Select populated**. A field that was empty then stays deselected on the next record, even if it has a value there. Click **Select populated** again on that record to include it.
 
+### Exporting only what changed
+
+Once you have copied a record or pasted it into a chat, **Include** appears above the preview, to go on with a long-running record without repeating it all:
+
+| Choice | What it exports |
+| --- | --- |
+| **Entire record** | Everything selected, as before. Always the starting choice |
+| **Changes since last export** | Fields that are new or changed, new activity and new attachment names |
+| **New activity only** | Entries that were not in an earlier export |
+| **Updated fields only** | Fields that are new or changed. One that was cleared is listed as empty |
+
+- **The export says so**, with the time of the one before it, so the LLM does not take a part for the whole. Paste it into the same conversation.
+- **"New" means not exported before.** Something you had left out, or that has loaded since, counts as well. Each export of changes adds to the last one, and an export of the entire record starts anew.
+- **Placeholders keep their meaning.** With redaction on, `[EMAIL_1]` stands for the same address as in the export before.
+- **It counts** when you click **Copy** or when the text was pasted into a chat. If pasting failed, it does not, even if you then paste it by hand. Copies and all chats share one last export.
+- **It is kept for the tab**, until you close the tab or Chrome, or export another record there. Only fingerprints are kept, in Chrome's memory: they show whether something changed, not what it said.
+
 ### Filtering activity
 
 Long-running records can have hundreds of entries. Under **Activity**, tick the types to include, then open **Filter activity** to narrow them down. It says how many filters are active while it is closed:
@@ -302,7 +319,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | `scripting` | Run the reader in that tab and its frames |
 | `alarms` | Delete a record that is waiting for you to allow a chat site, after one minute |
 | `sidePanel` | Stay open beside the page when you pin it |
-| `storage` | Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, whether to ask before opening a chat, prompts you write, whether you have closed the privacy note, and your redaction settings: suggested fields, ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values |
+| `storage` | Tell what changed since the last export, from fingerprints held in memory until the tab closes. Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, whether to ask before opening a chat, prompts you write, whether you have closed the privacy note, and your redaction settings: suggested fields, ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values |
 
 It asks for no access to your ServiceNow address, so it works on any instance. The only sites it has standing access to are the four LLMs, where it does nothing but paste when you click a button. On its way there the record is held in memory, and is never saved to disk. It is there until it is pasted or given up on, at most two minutes, or one minute while Chrome is waiting for you to allow a site.
 

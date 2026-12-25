@@ -153,6 +153,16 @@
               <select id="prompt" title="Instructions for the LLM, placed before the record"></select>
               <button type="button" id="prompt-edit" class="link">New</button>
             </div>
+            <div id="scope-row" class="row" hidden>
+              <label for="scope">Include</label>
+              <select id="scope" title="Compares with what was last copied or pasted into a chat from this tab">
+                <option value="all">Entire record</option>
+                <option value="changes"></option>
+                <option value="activity">New activity only</option>
+                <option value="fields">Updated fields only</option>
+              </select>
+              <span id="scope-note" class="muted" role="status"></span>
+            </div>
             <form id="prompt-form" hidden>
               <input id="prompt-name" type="text" autocomplete="off" placeholder="Name" aria-label="Prompt name" />
               <textarea id="prompt-text" rows="7" placeholder="What the LLM should do with the record" aria-label="Prompt text"></textarea>

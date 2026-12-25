@@ -1,4 +1,5 @@
 import type { PasteFacts } from "./ai-policy.ts";
+import type { LastExport } from "./last-export.ts";
 
 export type ChatId = "chatgpt" | "claude" | "gemini" | "copilot";
 
@@ -44,6 +45,8 @@ export interface ChatRequest {
   /** Whether the text is on the clipboard too, which the organisation can rule out. */
   copied: boolean;
   facts: PasteFacts;
+  /** Becomes the tab's last export once the text was pasted, and not if it never was. */
+  last: LastExport;
 }
 /** Sent by the popup, which closes when a new tab opens and so cannot do the pasting itself. Answered with whether it was accepted. */
 export interface OpenChatMessage {

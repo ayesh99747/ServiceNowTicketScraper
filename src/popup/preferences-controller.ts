@@ -5,7 +5,7 @@ import { differs, type Preset } from "../shared/presets.ts";
 import { defaultRedaction, type RedactionSettings, saveRedaction, saveSensitiveFields, withPolicy } from "../shared/redact.ts";
 import { clearActivity, setUpActivity } from "./activity-panel.ts";
 import { $ } from "./dom.ts";
-import { renderOutput } from "./export-controller.ts";
+import { forgetExport, renderOutput } from "./export-controller.ts";
 import { clearFieldList, renderFieldList, setUpFieldList, showSelection } from "./field-list.ts";
 import { renderPresets } from "./preset-bar.ts";
 import { setUpIntro } from "./privacy-intro.ts";
@@ -46,6 +46,7 @@ export function clearRecord(): void {
   clearFieldList();
   clearActivity();
   clearOutput();
+  forgetExport();
 }
 
 /** `fresh` when the choices were replaced as a whole. */

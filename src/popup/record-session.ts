@@ -1,5 +1,6 @@
 import { noNarrowing, type Narrowing } from "../shared/activity-filter.ts";
 import { withKeys } from "../shared/entry-keys.ts";
+import { isOf, type LastExport, markOf, type Scope } from "../shared/last-export.ts";
 import { loadPins } from "../shared/field-tools.ts";
 import type { Place } from "../shared/instances.ts";
 import { loadPreferences, type TablePreferences } from "../shared/preferences.ts";
@@ -49,6 +50,13 @@ export class RecordSession {
   #kept: ReadonlySet<string> = new Set();
   #narrowing: Narrowing = noNarrowing();
   #exported = "";
+  /** What was last exported from this tab, of whichever record. */
+  #last: LastExport | null = null;
+  /** The same once more has been exported since, and what the record looked like then. */
+  #next: { last: LastExport; mark: string } | null = null;
+  #scope: Scope = "all";
+  /** The record on its own, however often its page is loaded. */
+  #recordId = "";
   #search = new Search();
   /** The last redaction and what it was made from. */
   #redacted: { from: unknown[]; result: Redacted } | null = null;
@@ -73,6 +81,39 @@ export class RecordSession {
     this.#exported = text;
   }
 
+  /** What of this record was exported before, or null if nothing was. */
+  get last(): LastExport | null {
+    return this.#last && isOf(this.#last, this.#recordId) ? this.#last : null;
+  }
+  set last(last: LastExport | null) {
+    this.#last = last;
+    this.#next = null;
+  }
+  get recordId(): string {
+    return this.#recordId;
+  }
+  get scope(): Scope {
+    return this.last ? this.#scope : "all";
+  }
+  set scope(scope: Scope) {
+    this.#scope = scope;
+  }
+  /** Everything exported so far, which is what the next export adds to. */
+  get latest(): LastExport | null {
+    return this.#next && isOf(this.#next.last, this.#recordId) ? this.#next.last : this.last;
+  }
+  knows(last: LastExport): boolean {
+    return last.at === this.#last?.at || last.at === this.#next?.last.at;
+  }
+  /**
+   * Notes that the export was made. If it was of changes only, they stay on show until the record changes
+   * again. They would vanish otherwise the moment they are copied, and could not be copied again.
+   */
+  exportedAs(last: LastExport): void {
+    if (this.scope === "all" || !this.#record) this.last = last;
+    else this.#next = { last, mark: markOf(this.#record) };
+  }
+
   /** Takes the latest look at the page. Says whether this is another record, or one of another table. */
   receive(record: RecordSnapshot | null, { instance, documentId }: { instance: string; documentId: string }): { isOtherRecord: boolean; isOtherTable: boolean } {
     const isOtherTable = record?.table !== this.#record?.table || instance !== this.#instance;
@@ -90,6 +131,8 @@ export class RecordSession {
     const isOtherRecord = identity !== this.#identity;
     if (isOtherRecord) this.#forgetChoices();
     this.#identity = identity;
+    this.#recordId = JSON.stringify([instance, record.table, record.url || [documentId, record.draftKey || record.displayValue]]);
+    if (this.#next && this.#next.mark !== markOf(record)) this.last = this.#next.last;
     const earlier = isOtherRecord ? [] : (before?.activity.entries ?? []);
     this.#record = { ...record, activity: { ...record.activity, entries: withKeys(record.activity.entries, earlier) } };
     return { isOtherRecord, isOtherTable };
@@ -99,6 +142,8 @@ export class RecordSession {
   leave(): void {
     this.#record = null;
     this.#identity = "";
+    this.#recordId = "";
+    this.last = null;
     this.reloadSettings();
     this.#forgetChoices();
   }
@@ -158,11 +203,12 @@ export class RecordSession {
   /** The record as it may leave the page, which is as it is while redaction is off. */
   redacted({ record, redaction, sensitiveFields, policy }: Current): Redacted {
     // Goes through every field and entry, so a choice that only affects what is exported must not repeat it.
-    const from = [record, redaction, sensitiveFields, policy, this.#kept];
+    const { last } = this;
+    const from = [record, redaction, sensitiveFields, policy, this.#kept, last];
     if (!this.#redacted?.from.every((part, i) => part === from[i])) {
       const marked = new Set([...sensitiveFields, ...policy.sensitiveFields]);
       const kept = canLeaveIn(policy) ? this.#kept : new Set<string>();
-      this.#redacted = { from, result: redactRecord(record, withPolicy(redaction, policy), marked, kept, this.#search) };
+      this.#redacted = { from, result: redactRecord(record, withPolicy(redaction, policy), marked, kept, this.#search, last) };
     }
     return this.#redacted!.result;
   }
@@ -177,6 +223,7 @@ export class RecordSession {
   #forgetChoices(): void {
     this.#kept = new Set();
     this.#narrowing = noNarrowing();
+    this.#scope = "all";
     this.#forgetText();
   }
 }

@@ -47,6 +47,7 @@ export function summarize({ doc, record, redaction, tokens }: Described): Export
     if (leftIn) warn(`${leftIn} sensitive ${leftIn === 1 ? "value" : "values"} left in`);
     if (!looksForAll) warn("Redaction is not looking for everything it can");
   }
+  if (doc.since) fine({ changes: "Only what changed since the last export", activity: "Only new activity", fields: "Only updated fields" }[doc.since.scope]);
   if (doc.privacy) fine("Privacy mode on");
   if (doc.entries.some(({ kind }) => kind === "work_note")) warn("Internal work notes included");
   if (record.incomplete) warn("Record incomplete");

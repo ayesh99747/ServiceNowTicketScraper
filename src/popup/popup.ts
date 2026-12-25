@@ -1,7 +1,8 @@
 import { loadChats, setUpChats } from "./chat-bar.ts";
 import { closeReview } from "./chat-review.ts";
 import { $ } from "./dom.ts";
-import { changeOutput, copyExport, exportNow, loadOutputSettings, setUpExport, showExport } from "./export-controller.ts";
+import { changeOutput, copyExport, exportNow, loadOutputSettings, renderOutput, setUpExport, showExport } from "./export-controller.ts";
+import { followLast, readLast } from "./last-export.ts";
 import { setUpLoading, showPageStatus } from "./load-panel.ts";
 import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
 import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
@@ -70,7 +71,7 @@ async function onPageChange(state: PageState): Promise<void> {
   let loaded: Current | null;
   try {
     loaded = await session.load(async (place) => {
-      const [settings] = await Promise.all([readSettings(place), sharedReady, preferencesReady]);
+      const [settings] = await Promise.all([readSettings(place), sharedReady, preferencesReady, lastReady]);
       return settings;
     });
   } catch (error) {
@@ -117,18 +118,21 @@ function watch(tabId: number): void {
   access = true;
   showMessage("Reading the page…");
   $("structure-status").textContent = "";
+  lastReady = readLast(tabId);
   watched = { tabId, page: watchPage(tabId, (state) => void onPageChange(state)) };
 }
 
 catchTheRest();
+let lastReady: Promise<void> = Promise.resolve();
+followLast(renderOutput);
 const preferencesReady = setUpPreferences();
 setUpExport();
 setUpPresetActions();
 setUpLoading(() => page?.loadRest(), () => page?.cancelLoad());
 setUpChats({
   getReady() {
-    const text = exportNow();
-    return text === null || !watched ? null : { text, tabId: watched.tabId };
+    const ready = exportNow();
+    return ready && watched && { ...ready, tabId: watched.tabId };
   },
   turnOn: turnOnRequired,
   askFirst: (confirmChat) => changeOutput({ confirmChat }),

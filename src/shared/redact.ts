@@ -1,5 +1,7 @@
 import { loadSetting, type Place, saveSetting } from "./instances.ts";
 import { type DetectOptions, detector, KINDS, mergeSpans, type Kind, type Span } from "./detect.ts";
+import { digest } from "./digest.ts";
+import type { LastExport } from "./last-export.ts";
 import { REDACTION } from "./limits.ts";
 import { listOf, propertiesOf, readPolicy, textsOf, wildcard } from "./policy.ts";
 import { read, write } from "./storage.ts";
@@ -108,6 +110,8 @@ export function redactRecord(
   sensitiveFields: ReadonlySet<string>,
   kept: ReadonlySet<string>,
   search = new Search(),
+  /** Values in it keep the placeholder they had, so that it means the same to whoever has that export. */
+  last: Pick<LastExport, "salt" | "tokens"> | null = null,
 ): Redacted {
   if (!settings.enabled) return { record, findings: [], lookalikes: [] };
   const findings = new Map<string, Finding>();
@@ -116,16 +120,21 @@ export function redactRecord(
   // that number would make two different things look like one.
   const original = JSON.stringify(record);
   const taken = new Set([...original.matchAll(MENTION)].map(([, name, number]) => `${name!.toUpperCase()}_${Number(number)}`));
+  for (const token of Object.values(last?.tokens ?? {})) taken.add(token.slice(1, -1));
   const lookalikes = [...new Set(original.match(LOOKALIKE))];
 
   const findingFor = (kind: Kind, text: string): Finding => {
     const key = keyOf(kind, text);
     let finding = findings.get(key);
     if (!finding) {
-      let count = (counts.get(kind) ?? 0) + 1;
-      while (taken.has(`${TOKEN[kind]}_${count}`)) count++;
-      counts.set(kind, count);
-      finding = { key, kind, text, token: `[${TOKEN[kind]}_${count}]`, kept: kept.has(key) };
+      let token = last?.tokens[digest(last.salt + key)];
+      if (!token) {
+        let count = (counts.get(kind) ?? 0) + 1;
+        while (taken.has(`${TOKEN[kind]}_${count}`)) count++;
+        counts.set(kind, count);
+        token = `[${TOKEN[kind]}_${count}]`;
+      }
+      finding = { key, kind, text, token, kept: kept.has(key) };
       findings.set(key, finding);
     }
     return finding;

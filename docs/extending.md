@@ -59,6 +59,10 @@ Both adapters are split the same way:
 
 Record text must never be able to pass for the export's own structure, and placeholders such as `[EMAIL_1]` must come through unchanged, since the preview looks for them. `code-blocks.ts` decides what looks like code. An adapter sets `multiline` on fields that hold free text, and `incomplete` when a warning means that something is missing.
 
+## Exporting only changes
+
+`src/shared/last-export.ts` turns what was exported into fingerprints, and later says which parts are not among them. It works on the record as read, before redaction. Anything new in an export that can change over time needs a fingerprint there and a filter in `buildExport`, or it will be repeated or, worse, silently missing. When in doubt, count something as changed. The record's text must never be part of what is stored.
+
 ## Add something to detect
 
 `src/shared/detect.ts` finds sensitive text and `src/shared/redact.ts` replaces it. Both work on the snapshot, so they need nothing from an adapter. To detect something new, add a pattern to an existing kind, or a new entry in `KINDS` with a placeholder name in `redact.ts` and a label in `src/popup/redaction-panel.ts`. Add what it should find to `tests/unit/detect.test.ts`, and similar harmless text to its "leaves ordinary ticket text alone" test. Avoid nested repetition in patterns, since they run on every change to the page. `npm run bench` times redaction and activity merging on large made-up records, and `node scripts/bench.mjs <folder>` does the same for another copy of the project, to compare.

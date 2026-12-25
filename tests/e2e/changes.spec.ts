@@ -1,0 +1,107 @@
+import { type Extension, expect, type Popup, test } from "./extension.ts";
+
+test.use({ chats: "local" });
+
+const card = (time: string, body: string) => `<li class="h-card h-card_md h-card_comments"><div class="sn-card-component_accent-bar"></div>
+  <div class="sn-card-component-createdby">Abel Tuter</div><div class="sn-card-component-time"><span>Comments</span><div class="date-calendar">${time}</div></div>
+  <div class="sn-widget-textblock-body">${body}</div></li>`;
+
+async function ready(popup: Popup): Promise<Popup> {
+  await expect.poll(() => popup.text("#title")).toBe("INC0010001");
+  await popup.evaluate("{ window.copies = []; navigator.clipboard.writeText = async (text) => void window.copies.push(text); }");
+  return popup;
+}
+const open = async (extension: Extension) => ready(await extension.openPopup());
+const preview = (popup: Popup) => popup.evaluate<string>("document.querySelector('#preview').textContent");
+const choose = (popup: Popup, scope: string) => popup.evaluate(`{ const el = document.querySelector("#scope"); el.value = "${scope}"; el.dispatchEvent(new Event("change")); }`);
+const isOffered = (popup: Popup) => popup.evaluate("!document.querySelector('#scope-row').hidden");
+const copy = async (popup: Popup) => {
+  await popup.click("#copy");
+  await expect.poll(() => popup.text("#status")).toBe("Copied to clipboard");
+};
+const change = (extension: Extension, state: string) =>
+  extension.page.evaluate((value) => {
+    const el = document.querySelector<HTMLInputElement>("[id='incident.short_description']")!;
+    el.value = value;
+    el.setAttribute("value", value);
+  }, state);
+
+test("exports only what changed, also after the popup was closed", async ({ extension }, info) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  let popup = await open(extension);
+  expect(await isOffered(popup)).toBe(false);
+  await copy(popup);
+  expect(await isOffered(popup)).toBe(true);
+  const stored = await popup.evaluate<string>("Promise.all([chrome.storage.local.get(), chrome.storage.session.get()]).then(JSON.stringify)");
+  expect(stored).toContain("lastExport:");
+  expect(stored).not.toMatch(/INC0010001|Abel|abel@|exchange|Still failing/);
+  expect(await popup.evaluate("chrome.storage.local.get().then((all) => JSON.stringify(all).includes('lastExport'))")).toBe(false);
+
+  await choose(popup, "changes");
+  expect(await popup.text("#scope-note")).toBe("Nothing new");
+  await change(extension, "Printer on fire");
+  popup = await open(extension);
+  // Begins with the entire record each time.
+  expect(await popup.evaluate("document.querySelector('#scope').value")).toBe("all");
+  expect(await preview(popup)).toContain("Still failing.");
+  await choose(popup, "changes");
+  expect(await preview(popup)).toContain("- Scope: Only what is new or changed since the export of");
+  expect(await preview(popup)).toContain("Printer on fire");
+  expect(await preview(popup)).not.toContain("Still failing.");
+  expect(await popup.text("#field-count")).toBe("1 of 10 fields");
+  await info.attach("changes", { body: await popup.screenshot(), contentType: "image/png" });
+  await choose(popup, "activity");
+  expect(await preview(popup)).not.toContain("Printer on fire");
+
+  // Copying twice gives the same twice.
+  await choose(popup, "changes");
+  await copy(popup);
+  await copy(popup);
+  const [one, two] = (await popup.evaluate<string[]>("window.copies")).map((text) => text.replace(/Exported: .*/, ""));
+  expect(two).toBe(one);
+  popup = await open(extension);
+  await choose(popup, "changes");
+  expect(await popup.text("#scope-note")).toBe("Nothing new");
+});
+
+test("compares with what was pasted into a chat, and not with what never was", async ({ extension }, info) => {
+  const editor = (draft: string) => `<!doctype html><div contenteditable="true" class="ProseMirror ql-editor" style="width:500px;min-height:40px">${draft}</div><script>
+    document.querySelector("div").addEventListener("paste", (event) => { event.preventDefault(); event.currentTarget.append(event.clipboardData.getData("text/plain")); });</script>`;
+  extension.sites["claude.ai"] = () => editor("");
+  extension.sites["gemini.google.com"] = () => editor("Draft");
+  await extension.page.goto(`${extension.url}/incident.do`);
+  const panel = await ready(await extension.openPanel());
+  const back = async () => {
+    await extension.page.bringToFront();
+    await expect.poll(() => panel.text("#title")).toBe("INC0010001");
+  };
+  let opened = extension.context.waitForEvent("page");
+  await panel.click("[data-chat=gemini]");
+  await expect((await opened).locator("#record-to-markdown-note")).toContainText("already something", { timeout: 12_000 });
+  await back();
+  expect(await isOffered(panel)).toBe(false);
+
+  opened = extension.context.waitForEvent("page");
+  await panel.click("[data-chat=claude]");
+  await expect((await opened).locator(".ProseMirror")).toContainText("Still failing.");
+  await back();
+  await expect.poll(() => isOffered(panel)).toBe(true);
+  await choose(panel, "changes");
+  expect(await panel.text("#scope-note")).toBe("Nothing new");
+  // More arrives while it is open.
+  await extension.page.evaluate((html) => document.querySelector("#sn_form_inline_stream_entries")!.insertAdjacentHTML("afterbegin", html), card("2026-03-05 09:00:00", "It is back"));
+  await expect.poll(() => panel.text("#scope-note")).toBe("");
+  expect(await preview(panel)).toContain("It is back");
+  expect(await preview(panel)).not.toContain("Still failing.");
+  await info.attach("changes-panel", { body: await panel.screenshot(), contentType: "image/png" });
+
+  // Another record in the same tab has nothing to compare with.
+  await extension.page.goto(`${extension.url}/problem.do`);
+  await expect.poll(() => panel.text("#table")).toBe("Problem");
+  expect(await isOffered(panel)).toBe(false);
+  // Goes with the tab.
+  const kept = () => panel.evaluate<number>("chrome.storage.session.get().then((all) => Object.keys(all).filter((key) => key.startsWith('lastExport:')).length)");
+  expect(await kept()).toBe(1);
+  await extension.page.close();
+  await expect.poll(kept).toBe(0);
+});
