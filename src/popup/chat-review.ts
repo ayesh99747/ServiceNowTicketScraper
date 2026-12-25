@@ -1,6 +1,7 @@
 import type { ActivityEntry } from "../shared/types.ts";
 import { $, element } from "./dom.ts";
 import type { ExportSummary } from "./export-summary.ts";
+import { checkRows } from "./summary-bar.ts";
 
 /** Shows what is about to be pasted and asks, where the user or the organisation wants that. */
 
@@ -31,14 +32,7 @@ export function askForReview(review: Review): void {
     }),
   );
   $("review-checks").replaceChildren(
-    ...summary.checks.map(({ text, isFine }) => {
-      const row = element("li", "", isFine ? "" : "warn");
-      const sign = element("span", isFine ? "✓" : "⚠");
-      sign.role = "img";
-      sign.ariaLabel = isFine ? "In order:" : "Note:";
-      row.append(sign, ` ${text}`);
-      return row;
-    }),
+    ...checkRows(summary.checks),
   );
   $("review-size").textContent = `Estimated size: ${summary.tokens.toLocaleString()} tokens`;
   $("review-notes").hidden = !workNotes.length;

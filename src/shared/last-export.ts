@@ -1,4 +1,5 @@
 import type { Selection } from "./activity-filter.ts";
+import type { ChatId } from "./chats.ts";
 import { digest } from "./digest.ts";
 import { includedAttachments, includedFields } from "./export.ts";
 import { know } from "./pairing.ts";
@@ -21,6 +22,8 @@ export interface LastExport {
   /** Which record this is about. */
   record: string;
   at: number;
+  /** Where it went, once it has. */
+  to?: ChatId | "clipboard";
   /** By field name. */
   fields: Record<string, string>;
   entries: string[];

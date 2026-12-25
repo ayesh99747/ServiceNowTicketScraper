@@ -263,3 +263,44 @@ test.describe("while a record is being added", () => {
     expect(await panel.preview()).toContain("Redaction: On for every record");
   });
 });
+
+test("can be put in order, described and brought up to date", async ({ extension }, info) => {
+  await add(await visit(extension, "/incident.do", "INC0010001"), 1);
+  await extension.page.goto(`${extension.url}/problem.do`);
+  const panel = await extension.openPanel();
+  await shows(panel, "PRB001");
+  await panel.evaluate("navigator.clipboard.writeText = async (text) => void (window.copied = text)");
+  await add(panel, 2);
+  await open(panel);
+  const names = () => panel.evaluate<string[]>("[...document.querySelectorAll('#collection-list b')].map((el) => el.textContent)");
+  const press = (i: number, act: string) => panel.evaluate(`{ const b = document.querySelector("#collection-list li:nth-child(${i}) [data-act=${act}]"); b.focus(); b.click(); }`);
+  await press(2, "up");
+  await expect.poll(names).toEqual(["PRB001", "INC0010001"]);
+  // Goes on with the same record, whose button up has nowhere left to go.
+  expect(await panel.evaluate("document.activeElement.ariaLabel")).toBe("Move PRB001 down");
+  await press(1, "primary");
+  await expect.poll(() => panel.text("#collection-list li:nth-child(1)")).toContain("primary");
+  // What was typed counts at once.
+  await panel.evaluate(`{ const el = document.querySelector("#collection-about"); el.value = "One caused the other"; el.dispatchEvent(new Event("input")); document.querySelector("#copy").click(); }`);
+  await expect.poll(() => panel.evaluate("window.copied")).toContain("- Relationship: One caused the other (in the words of the user");
+  expect(await panel.evaluate("window.copied")).toMatch(/- Primary record: Record 1, [^]*# Record 1 of 2: Problem PRB001/);
+  expect(await panel.text("#collection-space")).toBe("1% of the room for this collection is used.");
+
+  expect(await panel.evaluate("!!document.querySelector('[data-act=refresh]')")).toBe(false);
+  await extension.page.evaluate(() => {
+    const el = document.querySelector<HTMLInputElement>("input[id='problem.short_description'], input[id^='problem.']:not([type=hidden])")!;
+    el.value = "Changed since";
+    el.setAttribute("value", "Changed since");
+  });
+  await expect.poll(() => panel.text("#collection-list li:nth-child(1)")).toContain("The page has changed since.");
+  await info.attach("collection-tools", { body: await panel.screenshot(), contentType: "image/png" });
+  await press(1, "refresh");
+  await expect.poll(() => panel.evaluate("!!document.querySelector('[data-act=refresh]')")).toBe(false);
+  expect(await panel.preview()).toContain("Changed since");
+  expect(await names()).toEqual(["PRB001", "INC0010001"]);
+
+  // All of it is kept.
+  await panel.click("#collection-close");
+  await open(panel);
+  expect(await panel.evaluate("document.querySelector('#collection-about').value")).toBe("One caused the other");
+});

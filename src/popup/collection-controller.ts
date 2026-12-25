@@ -1,5 +1,6 @@
 import { selectEntries } from "../shared/activity-filter.ts";
-import { collect, type Collection, collectionKey, loadCollection, updateCollection } from "../shared/collection.ts";
+import { collect, type Collection, collectionKey, loadCollection, move, updateCollection } from "../shared/collection.ts";
+import { COLLECTION } from "../shared/limits.ts";
 import { currentRules, withPolicy } from "../shared/redact.ts";
 import { StorageError } from "../shared/storage.ts";
 import { closeReview } from "./chat-review.ts";
@@ -117,6 +118,20 @@ export function setUpCollection(given: { ready(): Promise<unknown>; back(): void
   setUpCollectionPanel({
     select: (key, selected) => void change((collection) => ({ ...collection, records: collection.records.map((record) => (record.key === key ? { ...record, selected } : record)) })),
     remove: (key) => void change((collection) => ({ ...collection, records: collection.records.filter((record) => record.key !== key) })),
+    move: (key, by) => void change((collection) => move(collection, key, by)),
+    makePrimary: (key, on) => void change((collection) => ({ ...collection, primary: on ? key : null })),
+    refresh: () => void addCurrent(),
+  });
+  const about = $<HTMLInputElement>("collection-about");
+  about.maxLength = COLLECTION.relationshipLength;
+  about.addEventListener("input", () => {
+    const { collection } = collectionState();
+    if (!collection) return;
+    const relationship = about.value;
+    // Shown at once, since the user may go straight on to copy.
+    setCollectionState({ collection: { ...collection, relationship } });
+    render();
+    void change((latest) => (latest.records.length ? { ...latest, relationship } : latest));
   });
   $("collect").addEventListener("click", () => void addCurrent());
   for (const button of document.querySelectorAll(".open-collection")) button.addEventListener("click", () => void open(given.ready));

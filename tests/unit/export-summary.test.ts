@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Described, summarize } from "../../src/popup/export-summary.ts";
+import { type Described, summarize, summarizeChanges } from "../../src/popup/export-summary.ts";
 import { buildExport } from "../../src/shared/export.ts";
 import { defaultPreferences, type TablePreferences } from "../../src/shared/preferences.ts";
 import type { ActivityEntry, ActivityKind, RecordSnapshot } from "../../src/shared/types.ts";
@@ -32,7 +32,12 @@ test("points out what is internal or missing, but only if it concerns the export
   const r = record(["work_note"], { incomplete: true });
   r.fields[0]!.unread = true;
   r.activity.unread = 3;
-  assert.deepEqual(lines(of(r)).slice(1), ["⚠ Internal work notes included", "⚠ Record incomplete", "⚠ 1 field not loaded", "⚠ Activity history incomplete"]);
+  assert.deepEqual(lines(of(r)).slice(1), ["⚠ Internal work notes included", "⚠ Record incomplete", "⚠ 1 field not loaded", "⚠ 3 activity entries not loaded"]);
   const without = { activity: { comment: false, work_note: false, field_change: false, email: false, other: false }, exceptions: { a: false }, privacy: true };
   assert.deepEqual(lines(of(r, null, without)).slice(1), ["✓ Privacy mode on", "⚠ Record incomplete"]);
+});
+test("sums up what is new", () => {
+  const { fields, activity } = record(["comment", "comment", "field_change"]);
+  assert.deepEqual(summarizeChanges({ fields: fields.slice(1), entries: activity.entries, attachments: [{ name: "a.log", size: "" }] }), ["~ 1 field new or changed", "+ 2 customer-facing comments", "+ 1 field change", "+ 1 attachment name"]);
+  assert.deepEqual(summarizeChanges({ fields: [], entries: [], attachments: [] }), []);
 });

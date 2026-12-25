@@ -64,6 +64,11 @@ header { align-items: baseline; }
 #review .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 #review .row button { white-space: nowrap; }
 #review-read-export { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
+#summary { padding: 7px 14px; border-top: 1px solid var(--line); }
+#summary-counts { margin: 0; font-weight: 550; }
+#summary-checks { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 0; padding: 0; list-style: none; }
+#summary-checks span { color: var(--accent); }
+#summary-checks .warn, #summary-checks .warn span { color: var(--warn-text); }
 #copy-reason { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); }
 footer { border-top: 1px solid var(--line); }
 #status { margin-left: auto; color: var(--accent); font-weight: 550; }
@@ -97,6 +102,9 @@ footer { border-top: 1px solid var(--line); }
 .columns { display: grid; flex: 1; grid-template-columns: 330px 1fr; min-height: 0; border-top: 1px solid var(--line); }
 .columns > section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .choices { border-right: 1px solid var(--line); }
+/* In a short window, what does not fit has to stay in reach. */
+.output, .collection { overflow: auto; }
+.output > * { flex-shrink: 0; }
 .scroll { flex: 1; min-height: 0; overflow: auto; }
 
 .presets { padding: 8px 14px; border-bottom: 1px solid var(--line); }
@@ -139,6 +147,9 @@ legend:has(.choice) { width: 100%; padding: 7px 0 0; }
 #prompt, #scope { flex: 1; }
 #scope-row { margin-top: 6px; }
 #scope-note { flex: none; }
+#changes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-top: 4px; }
+#changes-list { flex: 1 1 100%; }
+#changes-forget { margin-left: auto; }
 #prompt-form { display: grid; gap: 6px; margin-top: 8px; }
 #prompt-text { max-height: 220px; resize: vertical; }
 #prompt-problem { margin: 0; color: var(--warn-text); }
@@ -182,7 +193,7 @@ mark.located { outline: 2px solid currentColor; }
 #preview-toggle[aria-expanded="true"]::before { content: "▾"; }
 #preview-toggle:hover { background: var(--panel); }
 #preview-toggle:focus-visible { outline-offset: -2px; }
-#preview-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+#preview-body { display: flex; flex: 1 0 160px; flex-direction: column; min-height: 0; height: 160px; }
 /* Without the preview, what was redacted can have its room. */
 .redaction:has(~ #preview-body[hidden]) { max-height: none; }
 .redaction:has(~ #preview-body[hidden]) #findings { max-height: 240px; }
@@ -205,9 +216,12 @@ header #collect, #collection-close { flex: none; margin-left: auto; }
 
 /* The collection takes the place of what is about the record on screen. The rest serves both. */
 .collecting .record-only, :root:not(.collecting) .collection-only { display: none !important; }
-.collecting.comparing :is(.output-bar, #preview-toggle, #preview-body, #chats, #copy, #copy-reason, #size), :root:not(.comparing) #comparison { display: none !important; }
+.collecting.comparing :is(.output-bar, #preview-toggle, #preview-body, #summary, #chats, #copy, #copy-reason, #size), :root:not(.comparing) #comparison { display: none !important; }
 .collection { border-right: 1px solid var(--line); }
-#collection-list { flex: 1; min-height: 0; margin: 0; padding: 4px 0; overflow: auto; list-style: none; }
+/* The table needs the room more than the list does. */
+.comparing .columns { grid-template-columns: 250px 1fr; }
+.comparing #collection-list .order { display: none; }
+#collection-list { flex: 1 0 130px; min-height: 0; height: 130px; margin: 0; padding: 4px 0; overflow: auto; list-style: none; }
 #collection-list li { display: flex; align-items: flex-start; gap: 8px; padding: 5px 14px; }
 #collection-list li:hover { background: var(--panel); }
 #collection-list label { display: flex; flex: 1; gap: 8px; min-width: 0; }
@@ -215,6 +229,12 @@ header #collect, #collection-close { flex: none; margin-left: auto; }
 #collection-list label > span { min-width: 0; }
 #collection-list span span { display: block; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 #collection-clear { margin-left: auto; }
+#collection-list .tools { flex: none; text-align: right; }
+#collection-list .tools > .link { display: block; margin-left: auto; }
+#collection-list .order .link { min-width: 20px; }
+#collection-list .link:disabled { opacity: 0.35; cursor: default; text-decoration: none; }
+.about { display: block; margin-bottom: 8px; }
+.about input { display: block; width: 100%; margin-top: 3px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 #collection-list .muted { white-space: normal; }
 #collection-list .warn { color: var(--warn-text); white-space: normal; }
 .collection-actions { flex: none; padding: 8px 14px; border-top: 1px solid var(--line); }
@@ -243,6 +263,8 @@ header #collect, #collection-close { flex: none; margin-left: auto; }
   .panel .columns { display: block; overflow: auto; }
   .panel .collection { border-right: 0; border-bottom: 1px solid var(--line); }
   .panel #comparison { overflow: auto; }
+  .panel :is(.output, .collection) { overflow: visible; }
+  .panel :is(#preview-body, #collection-list) { height: auto; }
   .panel .choices { border-right: 0; border-bottom: 1px solid var(--line); }
   .panel #choices { flex: none; max-height: 42vh; }
   .panel .redaction, .panel .redaction:has(details[open]) { max-height: none; }

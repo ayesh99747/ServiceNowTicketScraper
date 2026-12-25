@@ -65,12 +65,13 @@
           <ul id="collection-list"></ul>
           <div class="collection-actions">
             <p id="collection-total" role="status"></p>
+            <label class="about">How they are related<input id="collection-about" type="text" autocomplete="off" placeholder="All caused by PRB0001234" title="Goes into the export as you write it, and is not redacted" /></label>
             <div class="row" role="group" aria-label="What to do with these records">
               <button type="button" id="collection-compare">Compare</button>
               <button type="button" id="collection-export">Export together</button>
               <button type="button" id="collection-clear" class="link">Remove all</button>
             </div>
-            <p class="muted">Each record stays as it was when you added it. All of them are held in memory only, until you remove them or close Chrome.</p>
+            <p class="muted">Each record stays as it was when you added it. All of them are held in memory only, until you remove them or close Chrome. <span id="collection-space"></span></p>
           </div>
         </section>
         <section class="choices record-only" aria-label="What to include">
@@ -182,6 +183,13 @@
               </select>
               <span id="scope-note" class="muted" role="status"></span>
             </div>
+            <div id="changes" class="record-only" hidden>
+              <span id="changes-list"></span>
+              <span id="changes-last" class="muted"></span>
+              <button type="button" id="changes-review" class="link">Review changes</button>
+              <button type="button" id="changes-copy" class="link">Copy changes</button>
+              <button type="button" id="changes-forget" class="link" title="Nothing counts as exported before any more. The next export starts anew">Forget</button>
+            </div>
             <form id="prompt-form" hidden>
               <input id="prompt-name" type="text" autocomplete="off" placeholder="Name" aria-label="Prompt name" />
               <textarea id="prompt-text" rows="7" placeholder="What the LLM should do with the record" aria-label="Prompt text"></textarea>
@@ -232,6 +240,10 @@
       </div>
 
       <div class="bottom">
+        <section id="summary" aria-label="What the export holds" hidden>
+          <p id="summary-counts"></p>
+          <ul id="summary-checks"></ul>
+        </section>
         <div id="chats" role="group" aria-labelledby="chats-label"><span id="chats-label" class="muted">Open in</span><p id="chats-reason" hidden><span id="chats-reason-text" role="status"></span> <button type="button" id="chats-turn-on" class="link">Turn on</button></p><label id="chats-confirm-row"><input type="checkbox" id="chats-confirm" /><span>Ask before opening</span></label></div>
         <p id="copy-reason" role="status" hidden></p>
         <footer>

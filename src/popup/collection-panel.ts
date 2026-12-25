@@ -1,5 +1,6 @@
-import { type Collected, type Collection, isIn } from "../shared/collection.ts";
+import { type Collected, type Collection, isIn, isStale } from "../shared/collection.ts";
 import { type Cell, compare, type Row } from "../shared/compare.ts";
+import { COLLECTION } from "../shared/limits.ts";
 import { estimateTokens } from "../shared/tokens.ts";
 import { $, element } from "./dom.ts";
 
@@ -24,7 +25,14 @@ export const chosenRecords = (): Collected[] => state.collection?.records.filter
 export interface CollectionActions {
   select(key: string, selected: boolean): void;
   remove(key: string): void;
+  move(key: string, by: -1 | 1): void;
+  /** Marks the one the others are about, or takes that back. */
+  makePrimary(key: string, on: boolean): void;
+  /** Adds the record on screen again, as it is now. */
+  refresh(): void;
 }
+/** The record on screen, to tell whether it has changed since it was added. */
+export type OnScreen = { identity: string; mark: string } | null;
 let actions: CollectionActions;
 export const setUpCollectionPanel = (given: CollectionActions) => void (actions = given);
 
@@ -42,15 +50,26 @@ export function renderWaysIn(recordId: string): void {
   $("collect").textContent = isIn(state.collection, recordId) ? "Update in collection" : "Add to collection";
 }
 
-function row(record: Collected): HTMLElement {
+function row(record: Collected, i: number, all: Collected[], onScreen: OnScreen): HTMLElement {
   const { doc, key } = record;
+  const name = nameOf(record);
+  const isPrimary = state.collection!.primary === key;
+  const isOld = !!onScreen && isStale(state.collection!, record, onScreen);
+  const tool = (act: string, text: string, label: string, onClick: () => void) => {
+    const button = element("button", text, "link") as HTMLButtonElement;
+    button.type = "button";
+    button.ariaLabel = button.title = label;
+    Object.assign(button.dataset, { key, act });
+    button.addEventListener("click", onClick);
+    return button;
+  };
   const item = element("li");
   const label = element("label");
   const box = document.createElement("input");
   box.type = "checkbox";
   box.checked = record.selected && !isOutdated(record);
   box.disabled = isOutdated(record);
-  box.dataset.key = key;
+  Object.assign(box.dataset, { key, act: "select" });
   box.addEventListener("change", () => actions.select(key, box.checked));
   const text = element("span");
   // Tells records apart where the number was left out.
@@ -60,28 +79,41 @@ function row(record: Collected): HTMLElement {
     element("b", nameOf(record)),
     ` ${doc.tableLabel}`,
     ...(about ? [element("span", about)] : []),
-    element("span", [`Added ${timeOf(record)}`, `~${tokens.toLocaleString()} tokens`, record.redaction ? "redacted" : "not redacted", ...(doc.partial ? ["incomplete"] : [])].join(", "), "muted"),
+    element("span", [`Added ${timeOf(record)}`, `~${tokens.toLocaleString()} tokens`, ...(isPrimary ? ["primary"] : []), record.redaction ? "redacted" : "not redacted", ...(doc.partial ? ["incomplete"] : [])].join(", "), "muted"),
     ...(isOutdated(record) ? [element("span", "Your organisation's redaction rules have changed. Open this record and add it again.", "warn")] : []),
+    ...(isOld ? [element("span", "The page has changed since. Update it to include that.", "warn")] : []),
   );
   label.append(box, text);
-  const remove = element("button", "Remove", "link") as HTMLButtonElement;
-  remove.type = "button";
-  remove.ariaLabel = `Remove ${nameOf(record)}`;
-  remove.addEventListener("click", () => actions.remove(key));
-  item.append(label, remove);
+  const tools = element("div", "", "tools");
+  const star = tool("primary", isPrimary ? "★" : "☆", `${name} is the primary record`, () => actions.makePrimary(key, !isPrimary));
+  star.ariaPressed = String(isPrimary);
+  const [up, down] = [tool("up", "↑", `Move ${name} up`, () => actions.move(key, -1)), tool("down", "↓", `Move ${name} down`, () => actions.move(key, 1))];
+  up.disabled = i === 0;
+  down.disabled = i === all.length - 1;
+  const order = element("div", "", "order");
+  order.append(star, up, down);
+  tools.append(tool("remove", "Remove", `Remove ${name}`, () => actions.remove(key)), ...(isOld ? [tool("refresh", "Update", `Update ${name}`, () => actions.refresh())] : []), order);
+  item.append(label, tools);
   return item;
 }
 
 /** `tokens` is the size of the whole export. */
-export function renderList(tokens: number): void {
+export function renderList(tokens: number, onScreen: OnScreen): void {
   const records = state.collection?.records ?? [];
   const chosen = chosenRecords();
   const list = $("collection-list");
-  const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement.dataset.key : undefined;
+  const { key = "", act } = (document.activeElement as HTMLElement | null)?.dataset ?? {};
   const scrolled = list.scrollTop;
-  list.replaceChildren(...records.map(row));
+  list.replaceChildren(...records.map((record, i) => row(record, i, records, onScreen)));
   list.scrollTop = scrolled;
-  if (focused) list.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+  if (act) {
+    const controls = [...list.querySelectorAll<HTMLButtonElement | HTMLInputElement>(`[data-key="${CSS.escape(key)}"]`)];
+    // One that has reached the end cannot be moved on, but can go back.
+    (controls.find((control) => control.dataset.act === act && !control.disabled) ?? controls.find((control) => ["up", "down"].includes(control.dataset.act!) && !control.disabled) ?? controls[0])?.focus();
+  }
+  const about = $<HTMLInputElement>("collection-about");
+  if (document.activeElement !== about) about.value = state.collection?.relationship ?? "";
+  $("collection-space").textContent = `${Math.ceil((JSON.stringify(state.collection).length / COLLECTION.size) * 100)}% of the room for this collection is used.`;
   $("collection-total").textContent = chosen.length ? `${plural(chosen.length, "record")}, ~${tokens.toLocaleString()} tokens together` : "Nothing selected";
   for (const [id, pressed] of [["collection-compare", state.comparing], ["collection-export", !state.comparing]] as const) $(id).ariaPressed = String(pressed);
 }

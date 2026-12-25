@@ -23,7 +23,7 @@ After rebuilding, click the reload arrow on the extension's card.
 
 1. Open a record, then click the extension.
 2. Choose the fields and activity types to include. Each table remembers its own choices.
-3. Check any warnings, then click **Copy** or one of the LLM buttons. To read the text first, click **Preview Markdown**. It is collapsed each time you open the extension.
+3. Check any warnings, then click **Copy** or one of the LLM buttons. To read the text first, click **Preview Markdown**. It is collapsed each time you open the extension. Above the buttons you always see what the export holds and what to check first, such as internal work notes, redaction being off or a value you left in.
 
 **Ctrl+Enter** (**Cmd+Enter** on a Mac) copies and closes the popup. A pinned panel stays open. **Alt+Shift+M** opens the extension, unless something else already uses that shortcut. You can change it at `chrome://extensions/shortcuts`.
 
@@ -79,6 +79,8 @@ Once you have copied a record or pasted it into a chat, **Include** appears abov
 | **New activity only** | Entries that were not in an earlier export |
 | **Updated fields only** | Fields that are new or changed. One that was cleared is listed as empty |
 
+- **What is new** is counted under **Include**, with when and where you last exported, and how much shorter the changes are. **Review changes** opens them in the preview, and **Copy changes** copies them straight away. **Forget** starts over, as if nothing had been exported.
+- **A chat button always opens a new conversation**, which does not have the earlier export. With only changes to paste, it says so and asks first. To go on in the conversation that has the rest, copy the changes and paste them there.
 - **The export says so**, with the time of the one before it, so the LLM does not take a part for the whole. Paste it into the same conversation.
 - **"New" means not exported before.** Something you had left out, or that has loaded since, counts as well. Each export of changes adds to the last one, and an export of the entire record starts anew.
 - **Placeholders keep their meaning.** With redaction on, `[EMAIL_1]` stands for the same address as in the export before.
@@ -98,6 +100,8 @@ For a major incident, a root cause or a change that touches several records, put
 | **Export together** | Writes the records as one text, to copy or open in an LLM. Your format and prompt apply |
 | **Compare** | Shows the fields side by side: the same in every record, shared by some, and different. This stays in the popup |
 
+- **Put them in order** with the arrows, and mark the primary one with the star. Under **How they are related** you can say why they belong together. All of it goes into the export. What you write there is not redacted.
+- **If the page has changed** since you added the record you are on, the list says so and offers **Update**. It cannot tell for records that are not on screen.
 - **Only what you add is in it.** The extension never looks up or opens related records. The export tells the LLM that you chose them, and that this does not say how they are related.
 - **Each record stays as it was when you added it**, with the fields, activity, Privacy mode and redaction of that moment. If any of that changes, open the record and click **Update in collection**. It always holds the entire record, whatever **Include** says.
 - **Placeholders mean the same in all of the records.** `[EMAIL_1]` is one address throughout, so they can differ from what you saw for a record on its own.
@@ -341,7 +345,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | `scripting` | Run the reader in that tab and its frames |
 | `alarms` | Delete a record that is waiting for you to allow a chat site, after one minute |
 | `sidePanel` | Stay open beside the page when you pin it |
-| `storage` | Hold the records you add to a collection, in memory until you remove them or close Chrome. Tell what changed since the last export, from fingerprints held in memory until the tab closes. Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, whether to ask before opening a chat, prompts you write, whether you have closed the privacy note, and your redaction settings: suggested fields, ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values, apart from those in a collection, which are not saved to disk |
+| `storage` | Hold the records you add to a collection, in memory until you remove them or close Chrome. Tell what changed since the last export, from fingerprints and the place it went to, held in memory until the tab closes. Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, whether to ask before opening a chat, prompts you write, whether you have closed the privacy note, and your redaction settings: suggested fields, ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values, apart from those in a collection, which are not saved to disk |
 
 It asks for no access to your ServiceNow address, so it works on any instance. The only sites it has standing access to are the four LLMs, where it does nothing but paste when you click a button. On its way there the record is held in memory, and is never saved to disk. It is there until it is pasted or given up on, at most two minutes, or one minute while Chrome is waiting for you to allow a site.
 

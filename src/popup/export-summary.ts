@@ -58,10 +58,16 @@ export function summarize({ doc, record, redaction, tokens }: Described): Export
   if (record.incomplete) warn("Record incomplete");
   const unread = doc.fields.filter((field) => field.unread).length;
   if (unread) warn(`${unread} ${unread === 1 ? "field" : "fields"} not loaded`);
-  if (doc.wantsActivity && (record.activity.incomplete || doc.activityCounts?.notLoaded || doc.activityCounts?.more)) warn("Activity history incomplete");
+  const { notLoaded = 0, more = false } = doc.activityCounts ?? {};
+  if (notLoaded && !more) warn(`${notLoaded} activity ${notLoaded === 1 ? "entry" : "entries"} not loaded`);
+  else if (doc.wantsActivity && (record.activity.incomplete || more)) warn("Activity history incomplete");
 
   return { title: [record.tableLabel, record.displayValue].filter(Boolean).join(" "), counts: countsOf([doc]), checks, tokens };
 }
+
+/** What an export of changes only would hold. Empty if there are none. */
+export const summarizeChanges = ({ fields, entries, attachments }: Pick<ExportDocument, "fields" | "entries" | "attachments">): string[] =>
+  countsOf([{ fields, entries, attachments }]).filter(({ count }) => count).map(({ count, of }) => (of.startsWith("field") && !of.startsWith("field change") ? `~ ${count} ${of} new or changed` : `+ ${count} ${of}`));
 
 /** Says for how many records something holds, since one that differs is easily missed among the others. */
 export function summarizeCollection(records: Pick<Collected, "doc" | "redaction">[], tokens: number): ExportSummary {
@@ -76,7 +82,9 @@ export function summarizeCollection(records: Pick<Collected, "doc" | "redaction"
   if (replaced) checks.push({ text: `${replaced} sensitive ${replaced === 1 ? "value" : "values"} replaced`, isFine: true });
   if (leftIn) checks.push({ text: `${leftIn} sensitive ${leftIn === 1 ? "value" : "values"} left in`, isFine: false });
   say(redactions.filter((redaction) => redaction && !redaction.looksForAll).length, "Redaction is not looking for everything it can");
-  say(records.filter(({ doc }) => doc.privacy).length, "Privacy mode on", true);
+  const priv = records.filter(({ doc }) => doc.privacy).length;
+  if (priv && priv < all) say(all - priv, "Privacy mode is off");
+  say(priv, "Privacy mode on", true);
   say(records.filter(({ doc }) => doc.entries.some(({ kind }) => kind === "work_note")).length, "Internal work notes included");
   say(records.filter(({ doc }) => doc.partial || doc.activityCounts?.more).length, "Record incomplete");
   const names = records.map(({ doc }) => doc.title);

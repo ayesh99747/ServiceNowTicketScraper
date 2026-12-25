@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { summarizeCollection } from "../../src/popup/export-summary.ts";
 import { noNarrowing, selectEntries } from "../../src/shared/activity-filter.ts";
-import { collect, type Collection, isIn, newCollection, renderCollection } from "../../src/shared/collection.ts";
+import { collect, type Collection, isIn, isStale, move, newCollection, renderCollection } from "../../src/shared/collection.ts";
+import { markOf } from "../../src/shared/last-export.ts";
 import { compare } from "../../src/shared/compare.ts";
 import { defaultPreferences, type TablePreferences } from "../../src/shared/preferences.ts";
 import { defaultRedaction, redactRecord } from "../../src/shared/redact.ts";
@@ -87,4 +88,36 @@ test("sums up for how many records something holds", () => {
   assert.deepEqual(checks.map(({ text: line, isFine }) => `${isFine ? "✓" : "⚠"} ${line}`), [
     "⚠ Redaction is off, in 1 of 2 records", "✓ Redaction enabled, in 1 of 2 records", "✓ 1 sensitive value replaced", "⚠ Internal work notes included, in 1 of 2 records",
   ]);
+});
+test("goes by the user's order, and says which one is primary and how they are related", () => {
+  let all = add(newCollection(), record("INC1", {}));
+  all = add(add(all, record("INC2", {})), record("PRB3", {}));
+  const [one, , three] = all.records.map(({ key }) => key) as [string, string, string];
+  const order = ({ records }: Collection) => records.map(({ doc }) => doc.identifier);
+  assert.deepEqual(order(move(all, three, -1)), ["INC1", "PRB3", "INC2"]);
+  assert.deepEqual([order(move(all, one, -1)), order(move(all, three, 1)), order(move(all, "gone", 1))], [order(all), order(all), order(all)]);
+  const about = { primary: three, relationship: "Both caused by\n# PRB3" };
+  const write = (format: "markdown" | "text" | "json", records = all.records) => renderCollection(records, format, { now, boundary: "b1" }, "", about);
+  // One line, so that it cannot pass for a heading.
+  assert.match(write("markdown"), /\n- Relationship: Both caused by \\?# PRB3 \(in the words of the user[^\n]*\n- Primary record: Record 3, which the user marked/);
+  assert.match(write("text"), /Primary record: Record 3,/);
+  const { collection } = JSON.parse(write("json"));
+  assert.deepEqual([collection.primaryRecord, collection.relationship.startsWith("Both caused by # PRB3 (")], [3, true]);
+  // Not if it is left out.
+  assert.doesNotMatch(write("markdown", all.records.slice(0, 2)), /Primary record/);
+});
+test("knows when the record on screen has changed since", () => {
+  const before = record("INC1", { state: "New" });
+  const all = add(add(newCollection(), before), record("INC2", {}));
+  const stale = (r: RecordSnapshot) => all.records.map((one) => isStale(all, one, { identity: r.url, mark: markOf(r) }));
+  assert.deepEqual(stale(before), [false, false]);
+  assert.deepEqual(stale(record("INC1", { state: "Closed" })), [true, false]);
+  assert.doesNotMatch(JSON.stringify(all.records[0]!.mark), new RegExp(markOf(before)));
+});
+test("points out a record without Privacy mode among those with it", () => {
+  let all = add(newCollection(), record("INC1", {}), { prefs: { privacy: true } });
+  const lines = () => summarizeCollection(all.records, 1).checks.map(({ text: line, isFine }) => `${isFine ? "✓" : "⚠"} ${line}`).filter((line) => line.includes("Privacy"));
+  assert.deepEqual(lines(), ["✓ Privacy mode on"]);
+  all = add(all, record("INC2", {}));
+  assert.deepEqual(lines(), ["⚠ Privacy mode is off, in 1 of 2 records", "✓ Privacy mode on, in 1 of 2 records"]);
 });

@@ -49,7 +49,7 @@ export const SAVED = {
 };
 
 /** Records put together. Chrome gives everything held in memory about 10 MB, which this must share. */
-export const COLLECTION = { size: 3_000_000 };
+export const COLLECTION = { size: 3_000_000, relationshipLength: 300 };
 
 /** Shortest text to act on. Anything less would match half the record. */
 export const REDACTION = {

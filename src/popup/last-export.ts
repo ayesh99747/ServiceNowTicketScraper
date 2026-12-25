@@ -1,4 +1,4 @@
-import { type LastExport, lastExportKey, loadLast, saveLast } from "../shared/last-export.ts";
+import { forgetLast, type LastExport, lastExportKey, loadLast, saveLast } from "../shared/last-export.ts";
 import { keepSaved } from "./problems.ts";
 import { session } from "./record-session.ts";
 
@@ -11,6 +11,15 @@ export async function readLast(tabId: number): Promise<void> {
   shownTab = tabId;
   const last = await loadLast(tabId).catch(() => null);
   if (shownTab === tabId) session.last = last;
+}
+
+/** For the user to start over, so that nothing counts as exported any more. */
+export function forgetExports(): void {
+  if (shownTab === null) return;
+  const tabId = shownTab;
+  session.last = null;
+  session.scope = "all";
+  keepSaved("last-export", () => forgetLast(tabId));
 }
 
 /** To be called once the text is where the user wanted it. Resolves when it is stored, since the popup may close right after. */

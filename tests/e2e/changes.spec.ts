@@ -43,6 +43,9 @@ test("exports only what changed, also after the popup was closed", async ({ exte
   popup = await open(extension);
   // Begins with the entire record each time.
   expect(await popup.evaluate("document.querySelector('#scope').value")).toBe("all");
+  expect(await popup.text("#changes-last")).toMatch(/^Last export: .+, copied$/);
+  expect(await popup.text("#changes-list")).toMatch(/^~ 1 field new or changed · saves ~[\d,]+ tokens$/);
+  await info.attach("changes-offered", { body: await popup.screenshot(), contentType: "image/png" });
   expect(await preview(popup)).toContain("Still failing.");
   await choose(popup, "changes");
   expect(await preview(popup)).toContain("- Scope: Only what is new or changed since the export of");
@@ -88,11 +91,14 @@ test("compares with what was pasted into a chat, and not with what never was", a
   await expect.poll(() => isOffered(panel)).toBe(true);
   await choose(panel, "changes");
   expect(await panel.text("#scope-note")).toBe("Nothing new");
+  expect(await panel.text("#changes-last")).toContain(", pasted into Claude");
+  expect(await panel.evaluate("document.querySelector('#changes-copy').hidden")).toBe(true);
   // More arrives while it is open.
   await extension.page.evaluate((html) => document.querySelector("#sn_form_inline_stream_entries")!.insertAdjacentHTML("afterbegin", html), card("2026-03-05 09:00:00", "It is back"));
   await expect.poll(() => panel.text("#scope-note")).toBe("");
   expect(await preview(panel)).toContain("It is back");
   expect(await preview(panel)).not.toContain("Still failing.");
+  expect(await panel.text("#changes-list")).toContain("+ 1 other activity entry · saves");
   await info.attach("changes-panel", { body: await panel.screenshot(), contentType: "image/png" });
 
   // Another record in the same tab has nothing to compare with.
@@ -104,4 +110,38 @@ test("compares with what was pasted into a chat, and not with what never was", a
   expect(await kept()).toBe(1);
   await extension.page.close();
   await expect.poll(kept).toBe(0);
+});
+
+test("reviews, copies and forgets changes, and warns before they go to a new conversation", async ({ extension }, info) => {
+  extension.sites["claude.ai"] = () => `<!doctype html><div contenteditable="true" class="ProseMirror" style="width:500px;min-height:40px"></div><script>
+    document.querySelector("div").addEventListener("paste", (event) => { event.preventDefault(); event.currentTarget.append(event.clipboardData.getData("text/plain")); });</script>`;
+  await extension.page.goto(`${extension.url}/incident.do`);
+  const panel = await ready(await extension.openPanel());
+  await copy(panel);
+  expect(await panel.text("#scope-note")).toBe("Nothing new");
+  await extension.page.evaluate((html) => document.querySelector("#sn_form_inline_stream_entries")!.insertAdjacentHTML("afterbegin", html), card("2026-03-05 09:00:00", "It is back"));
+  await expect.poll(() => panel.evaluate("document.querySelector('#changes-review').hidden")).toBe(false);
+  await panel.click("#changes-review");
+  expect(await panel.evaluate("[document.querySelector('#scope').value, document.activeElement.id].join()")).toBe("changes,preview");
+  expect(await preview(panel)).not.toContain("Still failing.");
+
+  const isAsking = () => panel.evaluate("document.querySelector('#review').open");
+  await panel.click("[data-chat=claude]");
+  expect(await isAsking()).toBe(true);
+  expect(await panel.text("#review-checks")).toMatch(/This opens a new conversation, which does not have the earlier export \(.+, copied\)/);
+  await info.attach("changes-warning", { body: await panel.screenshot(), contentType: "image/png" });
+  expect(extension.context.pages()).toHaveLength(1);
+  await panel.click("#review-read-export");
+
+  await choose(panel, "all");
+  await panel.click("#changes-copy");
+  await expect.poll(() => panel.text("#status")).toBe("Copied to clipboard");
+  const copied = (await panel.evaluate<string[]>("window.copies")).at(-1)!;
+  expect(copied).toContain("It is back");
+  expect(copied).not.toContain("Still failing.");
+
+  await panel.click("#changes-forget");
+  expect(await isOffered(panel)).toBe(false);
+  expect(await preview(panel)).toContain("Still failing.");
+  await expect.poll(() => panel.evaluate("chrome.storage.session.get().then((all) => Object.keys(all).filter((key) => key.startsWith('lastExport:')).length)")).toBe(0);
 });

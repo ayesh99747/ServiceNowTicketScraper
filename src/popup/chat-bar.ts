@@ -25,6 +25,8 @@ export interface ChatExport {
   mayCopy: boolean;
   /** The user wants to be asked, whatever the organisation requires. */
   askFirst: boolean;
+  /** Something about a chat that the user has to know first, so they are asked whatever they chose. */
+  warning: string | null;
   summary: ExportSummary;
   workNotes: ActivityEntry[];
   /** Set when it is of several records. */
@@ -116,13 +118,14 @@ export const canOpen = () => !!policy?.chats.length && !!latest && !obstacles(po
 
 function choose(chat: Chat, ready: Ready | null): void {
   if (!ready || !policy || !latest || latest.collection?.isEmpty) return;
-  const { facts, summary, workNotes, mayCopy, askFirst } = latest;
+  const { facts, summary, workNotes, mayCopy, askFirst, warning } = latest;
   const { review, ...rest } = obstacles(policy, { ...facts, reviewed: false });
   if (!isClear({ ...rest, review: false })) return; // Checked again, because bringing it up to date may have changed it.
   const go = (reviewed: boolean) => void open(chat, ready, { ...facts, reviewed }, mayCopy && policy!.clipboard);
-  if (!review && !askFirst) return go(false);
+  if (!review && !askFirst && !warning) return go(false);
   // Pastes the text as it was reviewed, even if more of the record loads meanwhile.
-  askForReview({ chat: chat.name, summary, workNotes: policy.reviewWorkNotes ? workNotes : [], onAgree: () => go(true), onRead: showExport });
+  const shown = warning ? { ...summary, checks: [{ text: warning, isFine: false }, ...summary.checks] } : summary;
+  askForReview({ chat: chat.name, summary: shown, workNotes: policy.reviewWorkNotes ? workNotes : [], onAgree: () => go(true), onRead: showExport });
 }
 
 function chatButton({ id, name }: Chat, onClick: () => void): HTMLButtonElement {

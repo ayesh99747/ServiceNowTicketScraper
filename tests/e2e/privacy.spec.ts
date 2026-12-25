@@ -158,7 +158,11 @@ test("the preview is collapsed until the user, or something that needs it, opens
   /** Without opening it, unlike `popup.preview`. */
   const written = () => get<string>(popup, "#preview", "textContent");
   expect([await isShown(), await written()]).toEqual([false, ""]);
-  expect(await popup.evaluate("['#copy', '[data-chat=claude]'].every((el) => document.querySelector(el).checkVisibility())")).toBe(true);
+  // What it holds is said all the same, and what to check comes first.
+  expect(await popup.text("#summary-counts")).toBe("9 fields · 1 customer-facing comment · 1 internal work note · 1 field change");
+  expect(await popup.text("#summary-checks li:nth-child(1)")).toContain("Redaction is off");
+  expect(await popup.text("#summary-checks li:nth-child(2)")).toContain("Internal work notes included");
+  expect(await popup.evaluate("['#summary', '#copy', '[data-chat=claude]'].every((el) => document.querySelector(el).checkVisibility())")).toBe(true);
   await info.attach("collapsed", { body: await popup.screenshot(), contentType: "image/png" });
   // Copies the whole export all the same.
   await popup.evaluate("navigator.clipboard.writeText = async (text) => void (window.copied = text)");
@@ -168,6 +172,10 @@ test("the preview is collapsed until the user, or something that needs it, opens
   await toggle();
   expect(await written()).toBe(await popup.evaluate("window.copied"));
   expect([await isShown(), await popup.evaluate("document.querySelector('#preview-toggle').ariaExpanded")]).toEqual([true, "true"]);
+  // In reach, even with the note about privacy open in a short window.
+  for (const id of ["redact", "preview"]) {
+    expect(await popup.evaluate(`{ const el = document.querySelector("#${id}"); el.scrollIntoView({ block: "nearest" }); const { left, top, width, height } = el.getBoundingClientRect(); el.contains(document.elementFromPoint(left + width / 2, top + Math.min(height, 40) / 2)); }`)).toBe(true);
+  }
   await info.attach("expanded", { body: await popup.screenshot(), contentType: "image/png" });
   await toggle();
   expect([await isShown(), await written()]).toEqual([false, ""]);
