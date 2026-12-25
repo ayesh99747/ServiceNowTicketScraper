@@ -110,17 +110,20 @@
               <legend>Activity</legend>
               <div id="activity-kinds"></div>
               <div id="activity-filters">
-                <div class="filters">
-                  <label for="activity-since">Date range</label><select id="activity-since"></select>
-                  <label for="activity-limit">Entry limit</label><select id="activity-limit"></select>
-                  <label for="activity-author">Author</label><select id="activity-author" title="For this record only"></select>
-                  <label for="activity-keywords">Keywords</label><input id="activity-keywords" type="search" placeholder="vpn, timeout" title="Keeps entries with any of these, separated by commas. For this record only" autocomplete="off" spellcheck="false" />
-                </div>
-                <label class="choice" title="Entries by System, integrations, workflows and the like, going by the author's name"><input type="checkbox" id="hide-automated" /><span id="hide-automated-label"></span></label>
-                <label class="choice" title="Keeps only the latest of entries by one author that say the same. For automated entries, numbers may differ"><input type="checkbox" id="hide-repeats" /><span>Exclude repeated entries</span></label>
-                <label class="choice"><input type="checkbox" id="only-with-files" /><span id="only-with-files-label"></span></label>
                 <p id="activity-summary" role="status"></p>
                 <p id="activity-notes" role="status" hidden></p>
+                <details id="activity-narrow">
+                  <summary id="activity-narrow-label">Filter activity</summary>
+                  <div class="filters">
+                    <label for="activity-since">Date range</label><select id="activity-since"></select>
+                    <label for="activity-limit">Entry limit</label><select id="activity-limit"></select>
+                    <label for="activity-author">Author</label><select id="activity-author" title="For this record only"></select>
+                    <label for="activity-keywords">Keywords</label><input id="activity-keywords" type="search" placeholder="vpn, timeout" title="Keeps entries with any of these, separated by commas. For this record only" autocomplete="off" spellcheck="false" />
+                  </div>
+                  <label class="choice" title="Entries by System, integrations, workflows and the like, going by the author's name"><input type="checkbox" id="hide-automated" /><span id="hide-automated-label"></span></label>
+                  <label class="choice" title="Keeps only the latest of entries by one author that say the same. For automated entries, numbers may differ"><input type="checkbox" id="hide-repeats" /><span>Exclude repeated entries</span></label>
+                  <label class="choice"><input type="checkbox" id="only-with-files" /><span id="only-with-files-label"></span></label>
+                </details>
                 <details id="activity-picker">
                   <summary>Choose entries one by one</summary>
                   <button type="button" id="activity-unpick" class="link">Undo individual choices</button>
@@ -169,7 +172,7 @@
               <button type="button" id="intro-open" class="link">Compare with Privacy mode</button>
             </div>
             <div id="redaction-body" hidden>
-              <p id="redaction-caution">Automatic detection can miss things and does not look for people's names, so it cannot guarantee anonymity. Read the preview before copying.</p>
+              <p id="redaction-caution" class="muted">It can miss things, such as names, and cannot guarantee anonymity.</p>
               <p id="no-findings" class="muted">Nothing found in this export.</p>
               <div id="suggestions" hidden></div>
               <div id="findings-bar" class="redact-row" hidden>
@@ -196,7 +199,8 @@
       </div>
 
       <div class="bottom">
-        <div id="chats" role="group" aria-labelledby="chats-label"><span id="chats-label" class="muted">Open in</span></div>
+        <div id="chats" role="group" aria-labelledby="chats-label"><span id="chats-label" class="muted">Open in</span><p id="chats-reason" hidden><span id="chats-reason-text" role="status"></span> <button type="button" id="chats-turn-on" class="link">Turn on</button></p></div>
+        <p id="copy-reason" role="status" hidden>Your organisation does not allow records of this table to be copied.</p>
         <footer>
           <span id="field-count"></span>
           <span id="size" class="muted"></span>
@@ -205,6 +209,18 @@
         </footer>
       </div>
     </div>
+    <dialog id="review" aria-labelledby="review-title">
+      <form id="review-form">
+        <h1 id="review-title"></h1>
+        <ul id="review-lines"></ul>
+        <div id="review-notes">
+          <div id="review-texts" tabindex="0" role="group" aria-label="Internal work notes"></div>
+          <label><input type="checkbox" id="review-read" /><span id="review-read-label"></span></label>
+        </div>
+        <p class="muted">Once pasted, the text is on that company's page. You still send it yourself.</p>
+        <div class="row"><button type="button" id="review-cancel">Cancel</button><button id="review-agree" class="primary"></button></div>
+      </form>
+    </dialog>
     <script src="popup.js"></script>
   </body>
 </html>

@@ -1,4 +1,5 @@
-import { type Chat, type ChatFailedMessage, type ChatRequest, CHATS } from "../shared/chats.ts";
+import { isClear, loadAiPolicy, obstacles } from "../shared/ai-policy.ts";
+import { type Chat, type ChatEndedMessage, type ChatOutcome, type ChatRequest, CHATS } from "../shared/chats.ts";
 import { CHAT } from "../shared/limits.ts";
 import { read, remove, write } from "../shared/storage.ts";
 import { deliver } from "./deliver.ts";
@@ -6,17 +7,23 @@ import { deliver } from "./deliver.ts";
 /**
  * The life of a request to open a record in a chat:
  *
- *   accepted ─┬─ access is there ───────────────────────────────┬─ delivered ── ended
+ *   accepted ─┬─ access is there ───────────────────────────────┬─ under way ── ended
  *             └─ waiting for access ─┬─ given in time ──────────┘
- *                                    └─ refused, replaced, or too late ── dropped
+ *                                    └─ refused, replaced or expired ── ended
  *
- * Only a waiting request is stored, because Chrome can stop this script while it asks the user. That is
- * in session storage, which Chrome keeps in memory only. It is removed before delivery starts, so that a
- * record can never be delivered twice.
+ * Whoever asked is told how each one ended. Only a waiting request is stored, because Chrome can stop
+ * this script while it asks the user. That is in session storage, which Chrome keeps in memory only. It is
+ * removed before delivery starts, so that a record can never be delivered twice.
  */
 
-const WAITING_KEY = "pendingChat";
 type Waiting = ChatRequest & { since: number };
+
+const PREFIX = "pendingChat:";
+/** One can wait for each chat, since access is given to a chat and not to a request. */
+const keyOf = ({ chatId }: Pick<ChatRequest, "chatId">) => PREFIX + chatId;
+const KEYS = CHATS.map(({ id }) => keyOf({ chatId: id }));
+
+const underWay = new Map<string, { request: ChatRequest; stop: AbortController }>();
 
 let turn: Promise<unknown> = Promise.resolve();
 /** One step at a time, since each reads what the one before it wrote. */
@@ -26,48 +33,82 @@ function inTurn(step: () => Promise<void>): Promise<void> {
   return done;
 }
 
-const chatOf = ({ chatId }: ChatRequest) => CHATS.find(({ id }) => id === chatId);
+/** Undefined if the organisation does not allow this. The popup does not offer it then, but a policy can change while a request waits. */
+async function chatFor({ chatId, facts }: ChatRequest): Promise<Chat | undefined> {
+  const policy = await loadAiPolicy();
+  return isClear(obstacles(policy, facts)) ? policy.chats.find(({ id }) => id === chatId) : undefined;
+}
 const hasAccess = ({ origins }: Chat) => chrome.permissions.contains({ origins });
-const readWaiting = async () => (await read<{ [WAITING_KEY]: Waiting }>("session", WAITING_KEY))[WAITING_KEY];
-const drop = () => remove("session", WAITING_KEY);
+const allWaiting = async () => Object.values(await read<Record<string, Waiting>>("session", KEYS)).filter((waiting) => !!waiting);
 
-/** Not awaited by the steps: it can take minutes, and another record may be sent meanwhile. */
-async function start(chat: Chat, { id, text }: ChatRequest): Promise<void> {
-  if ((await deliver(chat, text)) !== "not-opened") return;
-  // Whoever asked is still open, as no tab took its place.
-  await chrome.runtime.sendMessage({ type: "chat-failed", id } satisfies ChatFailedMessage).catch(() => {});
+/** Nobody listens if the popup has closed, which is usual. */
+const tell = (id: string, outcome: ChatOutcome) => void chrome.runtime.sendMessage({ type: "chat-ended", id, outcome } satisfies ChatEndedMessage).catch(() => {});
+
+async function drop(waiting: Waiting, outcome: ChatOutcome): Promise<void> {
+  await remove("session", keyOf(waiting));
+  await chrome.alarms.clear(keyOf(waiting));
+  tell(waiting.id, outcome);
 }
 
-async function startWaiting(): Promise<void> {
-  const waiting = await readWaiting();
-  if (!waiting) return;
-  const chat = chatOf(waiting);
-  const isLate = Date.now() - waiting.since > CHAT.waitForAccess;
-  if (!chat || isLate) return drop();
-  if (!(await hasAccess(chat))) return; // Given for something else.
-  await drop();
-  void start(chat, waiting);
+/** Not awaited by the steps: it can take minutes, and another record may be sent meanwhile. */
+async function start(chat: Chat, request: ChatRequest): Promise<void> {
+  const stop = new AbortController();
+  underWay.set(request.id, { request, stop });
+  const outcome = await deliver(chat, request, stop.signal);
+  underWay.delete(request.id);
+  tell(request.id, outcome);
+}
+
+/** The user asked again for the same, so the earlier one must not turn up as well. */
+async function replaceEarlier(request: ChatRequest): Promise<void> {
+  for (const { request: earlier, stop } of underWay.values()) if (earlier.chatId === request.chatId && earlier.tabId === request.tabId) stop.abort();
+  for (const waiting of await allWaiting()) if (waiting.chatId === request.chatId) await drop(waiting, "cancelled");
+}
+
+const isExpired = ({ since }: Waiting) => Date.now() - since >= CHAT.waitForAccess;
+
+/** Starts those that now have access, and drops those that waited too long. */
+async function review(): Promise<void> {
+  for (const waiting of await allWaiting()) {
+    const chat = await chatFor(waiting);
+    if (!chat) await drop(waiting, "cancelled");
+    else if (isExpired(waiting)) await drop(waiting, "expired");
+    else if (await hasAccess(chat)) {
+      await remove("session", keyOf(waiting));
+      await chrome.alarms.clear(keyOf(waiting));
+      void start(chat, waiting);
+    }
+  }
 }
 
 /** Resolves once the request is under way or waiting. Rejects if it can be neither. */
 export const accept = (request: ChatRequest) =>
   inTurn(async () => {
-    const chat = chatOf(request);
-    if (!chat) throw new Error("There is no such chat.");
+    const chat = await chatFor(request);
+    if (!chat) throw new Error("There is no such chat, or the organisation does not allow it.");
     if (await hasAccess(chat)) {
-      void start(chat, request);
-      return drop().catch(() => {}); // An older one that this replaces.
+      await replaceEarlier(request).catch(() => {}); // Nothing needs to be stored for this one.
+      return void start(chat, request);
     }
-    await write("session", { [WAITING_KEY]: { ...request, since: Date.now() } satisfies Waiting });
+    await replaceEarlier(request);
+    // Set first, so that nothing is ever stored without an end.
+    await chrome.alarms.create(keyOf(request), { when: Date.now() + CHAT.waitForAccess });
+    await write("session", { [keyOf(request)]: { ...request, since: Date.now() } satisfies Waiting });
     // Access may have been given while that was written.
-    await startWaiting();
+    await review();
   });
 
-export const accessGiven = () => inTurn(startWaiting);
+export const accessGiven = () => inTurn(review);
 
-/** Drops the request if it still waits. Without an id, drops whichever does. */
-export const cancel = (id?: string) =>
+/** Runs at the time limit itself, whether or not the user ever answers. */
+export const timeIsUp = (alarm: string) =>
   inTurn(async () => {
-    const waiting = await readWaiting();
-    if (waiting && (id === undefined || waiting.id === id)) await drop();
+    for (const waiting of await allWaiting()) if (keyOf(waiting) === alarm) await drop(waiting, "expired");
+  });
+
+/** Ends this request and no other, whether it waits or is under way. */
+export const cancel = (id: string) =>
+  inTurn(async () => {
+    underWay.get(id)?.stop.abort();
+    for (const waiting of await allWaiting()) if (waiting.id === id) await drop(waiting, "cancelled");
   });

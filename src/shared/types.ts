@@ -32,6 +32,8 @@ export interface ActivityEntry {
   timestamp: string;
   text: string;
   changes: FieldChange[];
+  /** Unique within the record. Given by the popup, so it is missing from what adapters return. */
+  key?: string;
   /** The page shows only the start of the text. */
   shortened?: boolean;
   /** The entry has an attached file or image. */

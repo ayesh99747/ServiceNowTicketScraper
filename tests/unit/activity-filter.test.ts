@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { entryKey, isAutomated, type Narrowing, noNarrowing, selectEntries } from "../../src/shared/activity-filter.ts";
+import { isAutomated, type Narrowing, noNarrowing, selectEntries } from "../../src/shared/activity-filter.ts";
 import { readDates } from "../../src/shared/chronology.ts";
 import { buildExport } from "../../src/shared/export.ts";
 import { renderJson } from "../../src/shared/json.ts";
@@ -8,6 +8,7 @@ import { renderMarkdown } from "../../src/shared/markdown.ts";
 import { type ActivityFilter, defaultPreferences, noFilter, type TablePreferences } from "../../src/shared/preferences.ts";
 import { addPresets } from "../../src/shared/preset-files.ts";
 import { applyPreset, capture, differs, parsePreset } from "../../src/shared/presets.ts";
+import { withKeys } from "../../src/shared/entry-keys.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 
 const now = new Date(2026, 11, 25, 12, 0);
@@ -115,17 +116,12 @@ test("limits what the other filters left", () => {
 });
 test("lets a single choice win over the filters, but not over the type or privacy mode", () => {
   const history = record([entry("a", { timestamp: "2026-01-01" }), entry("b"), reassigned("2026-12-24")]);
-  const picks = new Map(history.activity.entries.map((of, i) => [entryKey(of), i !== 1]));
+  history.activity.entries = withKeys(history.activity.entries, []);
+  const picks = new Map(history.activity.entries.map(({ key }, i) => [key!, i !== 1]));
   assert.deepEqual(pick(history, { since: "7d" }, { picks }).positions, [0, 2]);
   assert.deepEqual(pick(history, { since: "7d" }, { picks }, { privacy: true }).positions, [0]);
   assert.deepEqual(pick(history, {}, { picks: new Map([["gone", true]]) }).applied, []);
 });
-test("recognises an entry once more of it was read", () => {
-  const start = "This is the beginning of a rather long note";
-  assert.equal(entryKey(entry(`${start}…`, { shortened: true })), entryKey(entry(`${start} and this is the rest`)));
-  assert.equal(entryKey(entry("", { kind: "email" })), entryKey(entry("Dear Abel", { kind: "email" })));
-});
-
 test("the export says it was filtered, without the name or words used", () => {
   const history = record([entry("vpn", { timestamp: "2026-01-01" }), entry("vpn secret"), entry("other")]);
   const chosen = prefs({ since: "7d", limit: 5 });

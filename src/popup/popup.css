@@ -37,11 +37,26 @@ header { align-items: baseline; }
 /* Chrome shortens the popup in a small window. Sticking keeps these buttons in reach. */
 .bottom { position: sticky; bottom: 0; flex: none; background: var(--bg); }
 #chats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line); }
-#chats button { display: flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
-#chats button:hover { border-color: var(--accent); background: var(--panel); }
+#chats [data-chat] { display: flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
+#chats-reason { order: 1; flex: 1 1 100%; margin: 0; }
+#chats [data-chat]:disabled { opacity: 0.5; cursor: default; }
+#chats [data-chat]:hover:enabled { border-color: var(--accent); background: var(--panel); }
 #chats img { width: 16px; height: 16px; }
 /* This logo is black, and the page's colours do not reach into an image. */
 @media (prefers-color-scheme: dark) { #chats [data-chat="chatgpt"] img { filter: invert(1); } }
+
+#review { width: min(460px, calc(100vw - 28px)); max-height: calc(100vh - 28px); padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+#review::backdrop { background: #0008; }
+#review ul { margin: 8px 0; padding-left: 18px; }
+#review p { margin: 8px 0; }
+#review-texts { max-height: 34vh; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: auto; }
+#review-texts p { margin: 2px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#review-texts article { padding-top: 6px; }
+#review label { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+#review input { flex: none; margin: 0; accent-color: var(--accent); }
+#review .row { display: flex; justify-content: flex-end; gap: 10px; }
+#review-cancel { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
+#copy-reason { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); }
 footer { border-top: 1px solid var(--line); }
 #status { margin-left: auto; color: var(--accent); font-weight: 550; }
 #status.failed { color: var(--bad-text); }
@@ -105,7 +120,7 @@ legend:has(.choice) { width: 100%; padding: 7px 0 0; }
 .filters select, .filters input { width: 100%; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 #activity-summary { margin: 0; padding: 5px 14px; font-weight: 550; }
 #activity-notes { margin: 0 14px 5px; padding: 5px 8px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); }
-#activity-picker summary { padding: 3px 14px; color: var(--accent); cursor: pointer; }
+#activity-filters summary { padding: 3px 14px; color: var(--accent); cursor: pointer; }
 #activity-unpick { margin: 0 14px; }
 
 .output-bar { flex: none; padding: 8px 14px; border-bottom: 1px solid var(--line); }
@@ -125,7 +140,6 @@ legend:has(.choice) { width: 100%; padding: 7px 0 0; }
 .redaction label { display: flex; align-items: center; gap: 8px; }
 .redaction input[type="checkbox"] { flex: none; margin: 0; accent-color: var(--accent); }
 .switch { font-weight: 550; }
-#redaction-caution { padding: 5px 8px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); }
 #findings { max-height: 112px; margin: 0; padding: 0; overflow: auto; list-style: none; }
 #findings li { display: flex; align-items: center; gap: 8px; }
 #findings label { min-width: 0; padding: 2px 0; }

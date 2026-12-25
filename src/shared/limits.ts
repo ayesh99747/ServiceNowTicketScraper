@@ -27,13 +27,15 @@ export const LOADING = {
 export const CHAT = {
   /** Between looks for the chat box. */
   poll: 400,
-  /** Before a note on the page says what it is waiting for. */
-  explainAfter: 12 * SECOND,
+  /** Before a note on the page says what it is waiting for, and offers to cancel. */
+  explainAfter: 4 * SECOND,
   noteStays: 12 * SECOND,
-  /** Long enough to sign in. */
-  giveUp: 3 * MINUTE,
-  /** For the user to answer when Chrome asks for access. */
-  waitForAccess: 5 * MINUTE,
+  /** Long enough to sign in. The README says so too. */
+  giveUp: 2 * MINUTE,
+  /** For a chat box that is there to take a paste. Some appear seconds before the page can handle one. */
+  refuses: 6 * SECOND,
+  /** For the user to answer when Chrome asks for access. The record is deleted at the end of it. */
+  waitForAccess: 1 * MINUTE,
 };
 
 /** What can be typed, saved or imported. */

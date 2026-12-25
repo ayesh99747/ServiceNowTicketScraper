@@ -346,6 +346,7 @@ test("suggests redactions, lets the user review them, and copies the result", as
   expect(await popup.evaluate("document.querySelector('.mark')")).toBeNull();
 
   await popup.click("#redact");
+  expect(await popup.evaluate("document.querySelector('#redaction-caution').getClientRects().length && document.querySelector('#redaction-caution').offsetHeight")).toBeLessThan(24); // One line.
   expect(await popup.text("#redaction-caution")).toMatch(/can miss things.*cannot guarantee anonymity/);
   // Hidden until asked for, in case the screen is shared.
   expect(await popup.evaluate("document.querySelector('.redaction').innerHTML")).not.toContain("abel@example.com");

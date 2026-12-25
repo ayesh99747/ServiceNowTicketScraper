@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RecordSession, type TableSettings } from "../../src/popup/record-session.ts";
+import { selectEntries } from "../../src/shared/activity-filter.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
 import { defaultRedaction, noPolicy } from "../../src/shared/redact.ts";
 import type { RecordSnapshot } from "../../src/shared/types.ts";
@@ -104,4 +105,45 @@ test("holds none of a record's text after it is left", async () => {
     assert.equal(session.exported, "");
     assert.notEqual(session.redacted(current!), before);
   }
+});
+test("choosing one of two emails sent at the same minute chooses only that one", async () => {
+  const email = (text: string) => ({ kind: "email" as const, label: "Email", author: "Abel", timestamp: "2026-01-01 10:00:00", text, changes: [] });
+  const withEmails = (...texts: string[]) => ({ ...record("1"), activity: { ...record("1").activity, present: true, entries: texts.map(email) } });
+  const session = await opened(withEmails("For the customer", "Internal only"));
+  const chosen = () => {
+    const { record: of, prefs } = session.current!;
+    const { chosen: positions } = selectEntries(of, { ...prefs, activityFilter: { ...prefs.activityFilter, since: "customer" } }, session.narrowing, new Date());
+    return of.activity.entries.filter((_, i) => positions.has(i)).map(({ text }) => text);
+  };
+  const [, internal] = session.current!.record.activity.entries;
+  session.narrow({ picks: new Map([[internal!.key!, false]]) });
+  assert.deepEqual(chosen(), ["For the customer"]);
+  // It stays left out when more loads, and when the page loses the record for a moment.
+  session.receive(withEmails("Older", "For the customer", "Internal only"), on);
+  assert.deepEqual(chosen(), ["Older", "For the customer"]);
+  session.receive(null, on);
+  session.receive(withEmails("Older", "For the customer", "Internal only"), on);
+  await session.load(async () => settings());
+  assert.deepEqual(chosen(), ["Older", "For the customer"]);
+});
+test("reads settings once for looks at the page that come close together", async () => {
+  const session = new RecordSession();
+  const gate = Promise.withResolvers<TableSettings>();
+  let reads = 0;
+  const load = () => session.load(() => (reads++, gate.promise));
+  session.receive(record("1"), on);
+  const first = load();
+  session.receive(record("1"), on);
+  assert.equal(await load(), null);
+  session.receive({ ...record("1"), tableLabel: "Latest" }, on);
+  assert.equal(await load(), null);
+  gate.resolve(settings());
+  // The one that waited gets the latest look.
+  assert.equal((await first)!.record.tableLabel, "Latest");
+  assert.equal(reads, 1);
+
+  // A failure does not stand in the way of trying again.
+  session.reloadSettings();
+  await assert.rejects(session.load(() => Promise.reject(new Error("no"))), /no/);
+  assert.ok(await session.load(async () => settings()));
 });

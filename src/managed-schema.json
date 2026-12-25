@@ -52,6 +52,28 @@
         }
       }
     },
+    "copy": {
+      "title": "Copying records",
+      "description": "Covers the Copy button, its shortcut and text in the popup. Opening records in an AI chat has its own settings",
+      "type": "object",
+      "properties": {
+        "blockedTables": { "type": "array", "items": { "type": "string" }, "description": "Tables whose records cannot be copied, such as sn_hr_*. * stands for anything" }
+      }
+    },
+    "aiProviders": {
+      "title": "Opening records in an AI chat",
+      "description": "Covers the Open in buttons only. Copying a record has its own setting",
+      "type": "object",
+      "properties": {
+        "allowed": { "type": "array", "items": { "type": "string", "enum": ["chatgpt", "claude", "gemini", "copilot"] }, "description": "The chats to offer. An empty list offers none. Leave out to offer all" },
+        "blockedTables": { "type": "array", "items": { "type": "string" }, "description": "Tables whose records cannot be opened in a chat, such as sn_hr_*. * stands for anything" },
+        "requireRedaction": { "type": "boolean", "description": "Only with redaction on, for everything it looks for" },
+        "requirePrivacyMode": { "type": "boolean", "description": "Only with Privacy mode on" },
+        "confirmBeforePaste": { "type": "boolean", "description": "Shows a summary and asks each time" },
+        "reviewWorkNotes": { "type": "boolean", "description": "Shows internal work notes that are included, and asks the user to confirm having checked them" },
+        "allowClipboardFallback": { "type": "boolean", "description": "Whether a chat button also copies the record, in case it cannot be pasted. On unless set to false" }
+      }
+    },
     "redaction": {
       "title": "Redaction",
       "description": "Formats, domains and fields are added to each user's own, and users cannot remove them. Unless it is enforced, they can still turn redaction off, or leave in a value they review.",

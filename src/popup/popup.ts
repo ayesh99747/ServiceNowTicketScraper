@@ -1,10 +1,11 @@
-import { setUpChats } from "./chat-bar.ts";
+import { loadChats, setUpChats } from "./chat-bar.ts";
+import { closeReview } from "./chat-review.ts";
 import { $ } from "./dom.ts";
 import { copyExport, exportNow, loadOutputSettings, setUpExport } from "./export-controller.ts";
 import { setUpLoading, showPageStatus } from "./load-panel.ts";
 import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
 import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
-import { clearRecord, renderRecord, setUpPreferences } from "./preferences-controller.ts";
+import { clearRecord, renderRecord, setUpPreferences, turnOnRequired } from "./preferences-controller.ts";
 import { setUpPresetActions } from "./preset-controller.ts";
 import { catchTheRest, messageOf } from "./problems.ts";
 import { type Current, readSettings, session } from "./record-session.ts";
@@ -33,6 +34,7 @@ function showMessage(title: string, body = "", action: "describe" | "open-form" 
 
 async function onPageChange(state: PageState): Promise<void> {
   access = state.kind !== "no-access";
+  if (!access) closeReview();
   if (state.kind === "no-access") {
     session.receive(null, { instance: "", documentId: "" });
     clearRecord();
@@ -44,6 +46,7 @@ async function onPageChange(state: PageState): Promise<void> {
   const best = bestReport(state.reports);
   showPageStatus({ loading: best?.loadingRest ?? false, stopped: best?.stoppedLoading ?? null, canOpenForm: !!state.openForm });
   const { isOtherRecord, isOtherTable } = session.receive(best?.snapshot ?? null, { instance: best?.instance ?? "", documentId: best?.documentId ?? "" });
+  if (isOtherRecord || !session.hasRecord) closeReview();
   if (isOtherRecord) hideValues();
   if (!session.hasRecord) {
     clearRecord();
@@ -67,7 +70,7 @@ async function onPageChange(state: PageState): Promise<void> {
   let loaded: Current | null;
   try {
     loaded = await session.load(async (place) => {
-      const [settings] = await Promise.all([readSettings(place), outputReady, preferencesReady]);
+      const [settings] = await Promise.all([readSettings(place), sharedReady, preferencesReady]);
       return settings;
     });
   } catch (error) {
@@ -80,14 +83,16 @@ async function onPageChange(state: PageState): Promise<void> {
   renderRecord(true);
 }
 
-function readOutputSettings(): Promise<void> {
-  const ready = loadOutputSettings();
+/** Those that are the same for every record. */
+function readSharedSettings(): Promise<unknown> {
+  const ready = Promise.all([loadOutputSettings(), loadChats()]);
   ready.catch(() => {}); // Reported by whoever waits for it.
   return ready;
 }
 
 function reloadSettings(): void {
-  outputReady = readOutputSettings();
+  sharedReady = readSharedSettings();
+  closeReview(); // It may have to ask for more now.
   if (!session.hasRecord || !page) return;
   session.reloadSettings();
   void onPageChange(page);
@@ -107,6 +112,7 @@ function watch(tabId: number): void {
   if (watched?.tabId === tabId) return;
   watched?.page.stop();
   session.leave();
+  closeReview();
   clearRecord();
   access = true;
   showMessage("Reading the page…");
@@ -115,12 +121,18 @@ function watch(tabId: number): void {
 }
 
 catchTheRest();
-let outputReady = readOutputSettings();
 const preferencesReady = setUpPreferences();
 setUpExport();
 setUpPresetActions();
 setUpLoading(() => page?.loadRest(), () => page?.cancelLoad());
-setUpChats(exportNow);
+setUpChats({
+  getReady() {
+    const text = exportNow();
+    return text === null || !watched ? null : { text, tabId: watched.tabId };
+  },
+  turnOn: turnOnRequired,
+});
+let sharedReady = readSharedSettings();
 $("try-again").addEventListener("click", () => retry?.());
 for (const id of ["open-details", "open-details-notice"]) $(id).addEventListener("click", () => page?.openForm?.());
 $("copy-structure").addEventListener("click", () => watched && void copyStructure(watched.tabId));

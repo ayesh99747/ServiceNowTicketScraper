@@ -37,16 +37,25 @@ test("narrows down what is exported, and says so", async ({ extension }, info) =
   await serve(extension);
   const popup = await open(extension);
   expect(await summary(popup)).toBe("6 of 6 entries selected");
+  // Out of the way until wanted, but never without saying that something is narrowed down.
+  expect(await popup.evaluate("document.querySelector('#activity-since').checkVisibility()")).toBe(false);
+  expect(await popup.text("#activity-narrow-label")).toBe("Filter activity");
   await set(popup, "#activity-since", "30d");
+  expect(await popup.text("#activity-narrow-label")).toBe("Filter activity (1 active)");
   expect(await summary(popup)).toBe("5 of 6 entries selected");
   await popup.click("#hide-repeats");
   expect(await preview(popup)).not.toContain("Disk at 95%");
+  await popup.click("#activity-narrow-label");
   expect(await popup.text("#hide-automated-label")).toBe("Exclude automated entries: 2");
   await popup.click("#hide-automated");
   expect(await summary(popup)).toBe("3 of 6 entries selected");
   expect(await preview(popup)).toContain("- Activity included: 3 of 6 (3 left out by choice)\n- Activity filter: Last 30 days, Without automated entries, Only the latest of repeated entries\n");
   expect(await popup.text("#size")).toContain("3 activity entries");
+  await popup.click("#activity-narrow-label");
+  expect(await popup.text("#activity-narrow-label")).toBe("Filter activity (3 active)");
   await popup.evaluate("document.querySelector('#activity').scrollIntoView()");
+  await info.attach("activity-closed", { body: await popup.screenshot(), contentType: "image/png" });
+  await popup.click("#activity-narrow-label");
   await info.attach("activity", { body: await popup.screenshot(), contentType: "image/png" });
 
   await popup.click("#only-with-files");
@@ -63,6 +72,7 @@ test("remembers filters for the table, but nothing that comes from the record", 
   let popup = await open(extension);
   await set(popup, "#activity-limit", "5");
   await popup.evaluate(`{ const el = document.querySelector("#activity-author"); el.selectedIndex = [...el.options].findIndex((o) => o.text === "Beth Anglin"); el.dispatchEvent(new Event("change")); }`);
+  await popup.click("#activity-narrow-label");
   await popup.evaluate("document.querySelector('#activity-keywords').focus()");
   await set(popup, "#activity-keywords", "vpn", "input");
   expect(await popup.evaluate("document.activeElement.id")).toBe("activity-keywords");

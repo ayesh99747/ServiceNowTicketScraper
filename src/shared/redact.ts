@@ -1,7 +1,7 @@
 import { loadSetting, type Place, saveSetting } from "./instances.ts";
 import { type DetectOptions, detector, KINDS, mergeSpans, type Kind, type Span } from "./detect.ts";
 import { REDACTION } from "./limits.ts";
-import { listOf, propertiesOf, readPolicy, textsOf } from "./policy.ts";
+import { listOf, propertiesOf, readPolicy, textsOf, wildcard } from "./policy.ts";
 import { read, write } from "./storage.ts";
 import type { ExtractedField, RecordSnapshot } from "./types.ts";
 
@@ -33,10 +33,20 @@ export interface Finding {
   kept: boolean;
 }
 
+export interface Redacted {
+  record: RecordSnapshot;
+  findings: Finding[];
+  /** Text of the record itself that looks like a placeholder, whether or not it is exported. */
+  lookalikes: string[];
+}
+
 const TOKEN: Record<Kind, string> = {
   sensitive: "SENSITIVE", credential: "CREDENTIAL", email: "EMAIL", url: "INTERNAL_URL", ip: "IP", identifier: "ID", phone: "PHONE",
 };
 const TOKENS = Object.values(TOKEN).join("|");
+/** Any mention of a placeholder, and one written exactly like ours. */
+const MENTION = new RegExp(`(${TOKENS})_(\\d+)`, "gi");
+const LOOKALIKE = new RegExp(`\\[(?:${TOKENS})_\\d+\\]`, "g");
 
 /**
  * Remembers what was found in each text while the settings stay the same, because a page that loads
@@ -83,7 +93,7 @@ function kindOfField({ name, label }: ExtractedField): Kind | null {
 
 /** Fields on this form that are worth marking, less those already marked or found by their name anyway. */
 export function suggestFields(fields: ExtractedField[], suggestions: string[], marked: ReadonlySet<string>): ExtractedField[] {
-  const wanted = suggestions.map((name) => new RegExp(`^${name.split("*").map((part) => part.replace(/\W/g, "\\$&")).join(".*")}$`, "i"));
+  const wanted = suggestions.map(wildcard);
   return fields.filter((field) => !marked.has(field.name) && !kindOfField(field) && wanted.some((name) => name.test(field.name)));
 }
 
@@ -98,15 +108,15 @@ export function redactRecord(
   sensitiveFields: ReadonlySet<string>,
   kept: ReadonlySet<string>,
   search = new Search(),
-): { record: RecordSnapshot; findings: Finding[] } {
-  if (!settings.enabled) return { record, findings: [] };
+): Redacted {
+  if (!settings.enabled) return { record, findings: [], lookalikes: [] };
   const findings = new Map<string, Finding>();
   const counts = new Map<Kind, number>();
   // The record can already hold text such as [EMAIL_1], from an earlier export pasted into it. Reusing
   // that number would make two different things look like one.
   const original = JSON.stringify(record);
-  const taken = new Set([...original.matchAll(new RegExp(`(${TOKENS})_(\\d+)`, "gi"))].map(([, name, number]) => `${name!.toUpperCase()}_${Number(number)}`));
-  const lookalikes = [...new Set(original.match(new RegExp(`\\[(?:${TOKENS})_\\d+\\]`, "g")))];
+  const taken = new Set([...original.matchAll(MENTION)].map(([, name, number]) => `${name!.toUpperCase()}_${Number(number)}`));
+  const lookalikes = [...new Set(original.match(LOOKALIKE))];
 
   const findingFor = (kind: Kind, text: string): Finding => {
     const key = keyOf(kind, text);
@@ -198,15 +208,13 @@ export function redactRecord(
       displayValue: identifier >= 0 ? fields[identifier]!.value : clean(record.displayValue),
       tableLabel: clean(record.tableLabel),
       url: clean(record.url),
-      warnings: [
-        ...record.warnings.map(clean),
-        ...(lookalikes.length ? [`The record itself already contained text that looks like a placeholder: ${lookalikes.slice(0, 5).join(", ")}. It was not put there by this export.`] : []),
-      ],
+      warnings: record.warnings.map(clean),
       fields,
       activity: { ...record.activity, entries, warnings: record.activity.warnings.map(clean) },
       ...(record.attachments && { attachments: record.attachments.map((file) => ({ ...file, name: clean(file.name) })) }),
     },
     findings: [...findings.values()],
+    lookalikes,
   };
 }
 

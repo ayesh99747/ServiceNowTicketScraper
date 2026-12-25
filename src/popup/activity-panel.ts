@@ -1,4 +1,4 @@
-import { entryKey, isAutomated, type Narrowing, type Selection } from "../shared/activity-filter.ts";
+import { isAutomated, type Narrowing, type Selection } from "../shared/activity-filter.ts";
 import { type ActivityFilter, includesActivity, isWithheldByPrivacy, LIMITS, PERIODS, type TablePreferences } from "../shared/preferences.ts";
 import type { ActivityEntry, ActivityHistory, ActivityKind } from "../shared/types.ts";
 import { $, choice, element } from "./dom.ts";
@@ -106,7 +106,7 @@ const describe = ({ text, changes, label }: ActivityEntry) =>
 
 function entryRow(entry: ActivityEntry, shown: ActivityEntry, position: number): HTMLElement {
   const row = choice([entry.timestamp || "Unknown time", shown.author || "Unknown author"].join(", "), false, (on) =>
-    actions.narrow({ picks: new Map(state!.narrowing.picks).set(entryKey(entry), on) }),
+    actions.narrow({ picks: new Map(state!.narrowing.picks).set(entry.key!, on) }),
   );
   row.dataset.entry = String(position);
   row.append(element("span", describe(shown), "value"));
@@ -119,7 +119,7 @@ function showEntries(): void {
   const { activity, shown, selection } = state;
   const list = $("activity-entries");
   const positions = selection.candidates.toReversed();
-  const key = JSON.stringify(positions.map((i) => [i, entryKey(activity.entries[i]!), shown[i]!.author, describe(shown[i]!)]));
+  const key = JSON.stringify(positions.map((i) => [i, activity.entries[i]!.key, shown[i]!.author, describe(shown[i]!)]));
   if (key !== listed) {
     const focused = document.activeElement?.closest<HTMLElement>("[data-entry]")?.dataset.entry;
     list.replaceChildren(...positions.map((i) => entryRow(activity.entries[i]!, shown[i]!, i)));
@@ -151,6 +151,10 @@ export function renderActivity(next: ActivityState): void {
   const keywords = $<HTMLInputElement>("activity-keywords");
   if (keywords.value !== narrowing.keywords) keywords.value = narrowing.keywords;
   for (const [id, flag] of Object.entries(FLAGS)) $<HTMLInputElement>(id).checked = filter[flag];
+
+  // Counted even when they leave nothing out, since the filters themselves are out of sight.
+  const active = [filter.since !== "all", filter.limit, narrowing.author !== null, narrowing.keywords.trim(), ...Object.values(FLAGS).map((flag) => filter[flag])].filter(Boolean).length;
+  $("activity-narrow-label").textContent = active ? `Filter activity (${active} active)` : "Filter activity";
 
   const candidates = selection.candidates.map((i) => activity.entries[i]!);
   $("hide-automated-label").textContent = `Exclude automated entries: ${candidates.filter(isAutomated).length}`;

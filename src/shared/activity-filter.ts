@@ -7,7 +7,7 @@ export interface Narrowing {
   author: string | null;
   /** Separated by commas. An entry needs only one of them. */
   keywords: string;
-  /** Entries ticked or unticked by hand, by `entryKey`. These win over every filter but the type. */
+  /** Entries ticked or unticked by hand, by their `key`. These win over every filter but the type. */
   picks: ReadonlyMap<string, boolean>;
 }
 export const noNarrowing = (): Narrowing => ({ author: null, keywords: "", picks: new Map() });
@@ -27,10 +27,6 @@ const DAY = 86_400_000;
 const DAYS = { "1d": 1, "7d": 7, "30d": 30, "90d": 90 } as const;
 
 const words = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
-
-/** Tells an entry apart from the others after the page was read again, when it may hold more of the text. */
-export const entryKey = ({ id, kind, author, timestamp, text, changes }: ActivityEntry) =>
-  id ?? JSON.stringify([kind, author, timestamp, kind === "email" ? "" : text.slice(0, 40), changes]);
 
 /**
  * Names that no person has. "System Administrator" is not among them, because people do work under that
@@ -132,7 +128,7 @@ export function selectEntries(record: RecordSnapshot, prefs: TablePreferences, {
 
   const chosen = new Set(left);
   for (const i of candidates) {
-    const pick = picks.get(entryKey(entries[i]!));
+    const pick = picks.get(entries[i]!.key!);
     if (pick === true) chosen.add(i);
     if (pick === false) chosen.delete(i);
   }

@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "Record to Markdown for ServiceNow",
   "short_name": "Record to Markdown",
-  "description": "Copy the ServiceNow record you are viewing as clean, structured Markdown. Read-only, and nothing leaves your browser unless you send it.",
+  "description": "Copy the ServiceNow record you are viewing as clean, structured Markdown. Read-only. Can paste it into an AI chat you choose, but never sends it.",
   "minimum_chrome_version": "123",
-  "permissions": ["activeTab", "scripting", "sidePanel", "storage"],
+  "permissions": ["activeTab", "alarms", "scripting", "sidePanel", "storage"],
   "host_permissions": [
     "https://chatgpt.com/*",
     "https://claude.ai/*",

@@ -1,5 +1,5 @@
 import type { CancelChatMessage, OpenChatMessage } from "../shared/chats.ts";
-import { accept, accessGiven, cancel } from "./requests.ts";
+import { accept, accessGiven, cancel, timeIsUp } from "./requests.ts";
 
 /** Runs only while a record is on its way to a chat. Everything else happens in the popup and the page. */
 
@@ -14,4 +14,7 @@ chrome.runtime.onMessage.addListener((message: OpenChatMessage | CancelChatMessa
 });
 chrome.permissions.onAdded.addListener(() => {
   accessGiven().catch((error) => console.error(error));
+});
+chrome.alarms.onAlarm.addListener(({ name }) => {
+  timeIsUp(name).catch((error) => console.error(error));
 });

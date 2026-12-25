@@ -10,6 +10,8 @@ export interface ExportContext {
   boundary: string;
   /** How many values were replaced, or null when redaction is off. */
   redacted: number | null;
+  /** Text of the record that looks like a placeholder, to warn of any that ends up in the export. */
+  lookalikes?: string[];
   /** Which entries to include, by position. By default, what the preferences alone would choose. */
   selection?: Selection;
 }
@@ -80,20 +82,29 @@ const PRIVACY_NOTE = "The record's identifier, field changes and unrecognised ac
 const REDACTION_NOTE =
   "Some values were replaced by placeholders in square brackets. The same placeholder always stands for the same value. This was done automatically and may have missed some.";
 
-export function buildExport(record: RecordSnapshot, prefs: TablePreferences, { now, boundary, redacted, selection = selectEntries(record, prefs, noNarrowing(), now) }: ExportContext): ExportDocument {
+const lookalikeNote = (found: string[]) =>
+  `The record itself already contained text that looks like a placeholder: ${found.slice(0, 5).join(", ")}. It was not put there by this export.`;
+
+export function buildExport(record: RecordSnapshot, prefs: TablePreferences, { now, boundary, redacted, lookalikes = [], selection = selectEntries(record, prefs, noNarrowing(), now) }: ExportContext): ExportDocument {
   const { activity } = record;
   const chosen = includedFields(record, prefs);
   const fields = prefs.includeEmpty ? chosen : chosen.filter((field) => field.value || field.unread);
   const entries = includedEntries(record, prefs, selection);
   const wantsActivity = (Object.keys(prefs.activity) as ActivityKind[]).some((kind) => includesActivity(prefs, kind));
   const identifier = singleLine(visibleIdentifier(record, prefs));
+  const link = prefs.includeLink && !prefs.privacy ? record.url : "";
+  const attachments = includedAttachments(record, prefs);
+  // A history that could not be read must not look like one that is empty.
+  const warnings = [...recordWarnings(record, prefs), ...(wantsActivity ? activity.warnings : [])];
+  const content = lookalikes.length ? JSON.stringify([record.tableLabel, identifier, link, fields, entries, attachments, warnings]) : "";
+  const found = lookalikes.filter((text) => content.includes(text));
 
   return {
     title: singleLine(`${record.tableLabel} ${identifier}`),
     table: record.table,
     tableLabel: singleLine(record.tableLabel),
     identifier,
-    link: prefs.includeLink && !prefs.privacy ? record.url : "",
+    link,
     exportedAt: now,
     boundary,
     fieldCounts: { included: fields.length, total: record.fields.length, leftOut: record.fields.length - chosen.length, empty: chosen.length - fields.length },
@@ -114,11 +125,10 @@ export function buildExport(record: RecordSnapshot, prefs: TablePreferences, { n
     fields,
     wantsActivity,
     entries,
-    attachments: includedAttachments(record, prefs),
+    attachments,
     warnings: [
-      ...recordWarnings(record, prefs),
-      // A history that could not be read must not look like one that is empty.
-      ...(wantsActivity ? activity.warnings : []),
+      ...warnings,
+      ...(found.length ? [lookalikeNote(found)] : []),
       ...(prefs.privacy ? [PRIVACY_NOTE] : []),
       ...(redacted ? [REDACTION_NOTE] : []),
     ].map(singleLine),

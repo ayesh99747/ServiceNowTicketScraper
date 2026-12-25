@@ -2,7 +2,7 @@ import { savePins, selectPopulated } from "../shared/field-tools.ts";
 import type { Place } from "../shared/instances.ts";
 import { savePreferences, setAllSelected, setSelected, type TablePreferences } from "../shared/preferences.ts";
 import { differs, type Preset } from "../shared/presets.ts";
-import { type RedactionSettings, saveRedaction, saveSensitiveFields, withPolicy } from "../shared/redact.ts";
+import { defaultRedaction, type RedactionSettings, saveRedaction, saveSensitiveFields, withPolicy } from "../shared/redact.ts";
 import { clearActivity, setUpActivity } from "./activity-panel.ts";
 import { $ } from "./dom.ts";
 import { renderOutput } from "./export-controller.ts";
@@ -24,12 +24,16 @@ export function showPresets(): void {
   if (current) renderPresets({ presets: current.presets, active: activePreset(current), edited: !!current.prefs.preset?.edited });
 }
 
+/** With the heading, which is the value of a field too. Both are masked while redaction is on. */
 function renderFields(fresh = false): void {
   const { current } = session;
   if (!current) return;
   const { record, prefs, pinned, sensitiveFields, policy } = current;
   const { enabled, kinds } = withPolicy(current.redaction, policy);
-  const masked = enabled ? new Map(session.redacted(current).record.fields.map(({ name, value }) => [name, value])) : null;
+  const shown = session.redacted(current).record;
+  $("title").textContent = shown.displayValue || shown.tableLabel;
+  $("table").textContent = shown.displayValue ? shown.tableLabel : "";
+  const masked = enabled ? new Map(shown.fields.map(({ name, value }) => [name, value])) : null;
   const sensitive = enabled && kinds.sensitive ? new Set([...sensitiveFields, ...policy.sensitiveFields]) : null;
   renderFieldList({ fields: record.fields, prefs, pinned, sensitive, masked, locked: policy.sensitiveFields }, fresh);
 }
@@ -37,6 +41,7 @@ function renderFields(fresh = false): void {
 /** Leaves nothing of the last record behind when there is no other to take its place. */
 export function clearRecord(): void {
   $("title").textContent = "";
+  $("table").textContent = "";
   $("warnings").replaceChildren();
   clearFieldList();
   clearActivity();
@@ -50,9 +55,6 @@ export function renderRecord(fresh = false): void {
   const { record, prefs } = current;
   $("message").hidden = true;
   $("record").hidden = false;
-  $<HTMLButtonElement>("copy").disabled = false;
-  $("title").textContent = record.displayValue || record.tableLabel;
-  $("table").textContent = record.displayValue ? record.tableLabel : "";
 
   showPresets();
   renderFields(fresh);
@@ -126,6 +128,12 @@ const setPrivacy = (privacy: boolean) => {
   update((p) => ({ ...p, privacy }));
   $<HTMLInputElement>("privacy").checked = privacy;
 };
+
+/** What an organisation requires before a record is opened in a chat. */
+export function turnOnRequired({ redaction, privacy }: { redaction: boolean; privacy: boolean }): void {
+  if (redaction) changeRedaction((settings) => ({ ...settings, enabled: true, kinds: defaultRedaction().kinds }));
+  if (privacy) setPrivacy(true);
+}
 
 function onToggle(id: string, apply: (on: boolean) => void): void {
   $<HTMLInputElement>(id).addEventListener("change", (event) => apply((event.target as HTMLInputElement).checked));

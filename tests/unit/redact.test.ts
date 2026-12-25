@@ -18,7 +18,7 @@ const run = (r: RecordSnapshot, sensitive: string[] = [], kept: string[] = [], s
 
 test("does nothing until switched on", () => {
   const original = record([field("email", "a@b.com")]);
-  assert.deepEqual(redactRecord(original, defaultRedaction(), new Set(["email"]), new Set()), { record: original, findings: [] });
+  assert.deepEqual(redactRecord(original, defaultRedaction(), new Set(["email"]), new Set()), { record: original, findings: [], lookalikes: [] });
 });
 test("gives a value the same placeholder everywhere", () => {
   const { record: out } = run(record([field("description", "A@b.com wrote to c@d.com")], [entry("a@b.com replied")]));
@@ -100,8 +100,18 @@ test("never reuses a placeholder that the record already contains", () => {
   const { record: out } = run(record([field("description", "[EMAIL_1] and sample@example.org")], [entry("c@d.com, see [email_02] and EMAIL_3")]));
   assert.equal(out.fields[0]!.value, "[EMAIL_1] and [EMAIL_4]");
   assert.match(out.activity.entries[0]!.text, /^\[EMAIL_5\], see/);
-  assert.match(out.warnings.join(), /looks like a placeholder: \[EMAIL_1\]\. It was not put there by this export/);
-  assert.deepEqual(run(record([field("description", "a@b.com")])).record.warnings, []);
+});
+test("warns of text that looks like a placeholder only if it is exported", () => {
+  const r = record([field("description", "See [EMAIL_1]"), field("notes", "See [PHONE_2] and a@b.com")], [entry("See [IP_3]")]);
+  const { record: out, lookalikes } = run(r);
+  const warnings = (prefs: Partial<ReturnType<typeof defaultPreferences>>) =>
+    buildExport(out, { ...defaultPreferences(), ...prefs }, { now: new Date(), boundary: "x", redacted: 0, lookalikes }).warnings.filter((text) => /placeholder/.test(text)).join();
+  const off = { comment: false, work_note: false, field_change: false, email: false, other: false };
+  assert.match(warnings({}), /looks like a placeholder: \[EMAIL_1\], \[PHONE_2\], \[IP_3\]\. It was not put there by this export/);
+  assert.match(warnings({ exceptions: { description: false }, activity: off }), /: \[PHONE_2\]\. It/);
+  assert.equal(warnings({ exceptions: { description: false, notes: false }, activity: off }), "");
+  // Its number is still not used again, since the user can select it at any time.
+  assert.match(out.fields[1]!.value, /and \[EMAIL_2\]$/);
 });
 test("covers labels, sections, change names and warnings", () => {
   const r = record([field("x", "1", "Reply to a@b.com")], [entry("", { label: "Mail a@b.com", changes: [{ field: "Seen by a@b.com", change: "yes" }] })]);

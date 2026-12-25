@@ -131,3 +131,21 @@ test("an organisation can enforce redaction", async ({ extension }, info) => {
   await expect.poll(() => get(panel, "#redact", "checked")).toBe(false);
   expect(await get(panel, "#redact", "disabled")).toBe(false);
 });
+
+test("masks the heading along with the field it comes from", async ({ extension }, info) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  const popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#title")).toBe("INC0010001");
+  await popup.click("#redact");
+  expect(await popup.text("#title")).toBe("INC0010001"); // Nothing says it is sensitive.
+  await popup.evaluate(`{ const el = document.querySelector("#redact-patterns"); el.value = "INC#######"; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); }`);
+  await expect.poll(() => popup.text("#title")).toBe("[ID_1]");
+  await info.attach("heading", { body: await popup.screenshot(), contentType: "image/png" });
+  await popup.click("#redact");
+  expect(await popup.text("#title")).toBe("INC0010001");
+  await popup.click("#redact");
+  await popup.evaluate(`{ const el = document.querySelector("#redact-patterns"); el.value = ""; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); }`);
+  await expect.poll(() => popup.text("#title")).toBe("INC0010001");
+  await popup.click('[data-field="number"] .mark');
+  expect(await popup.text("#title")).toBe("[SENSITIVE_1]");
+});

@@ -1,9 +1,10 @@
 import { noNarrowing, type Narrowing } from "../shared/activity-filter.ts";
+import { withKeys } from "../shared/entry-keys.ts";
 import { loadPins } from "../shared/field-tools.ts";
 import type { Place } from "../shared/instances.ts";
 import { loadPreferences, type TablePreferences } from "../shared/preferences.ts";
 import { loadPresets, type Preset, refresh } from "../shared/presets.ts";
-import { canLeaveIn, type Finding, loadRedaction, redactRecord, type RedactionPolicy, type RedactionSettings, Search, withPolicy } from "../shared/redact.ts";
+import { canLeaveIn, loadRedaction, type Redacted, redactRecord, type RedactionPolicy, type RedactionSettings, Search, withPolicy } from "../shared/redact.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
 
 /** What the user and their organisation chose for one table on one instance. Never changed in place. */
@@ -16,10 +17,6 @@ export interface TableSettings {
   sensitiveFields: ReadonlySet<string>;
   /** What the organisation adds to both of those. */
   policy: RedactionPolicy;
-}
-interface Redacted {
-  record: RecordSnapshot;
-  findings: Finding[];
 }
 /** A record together with the settings that belong to it. */
 export interface Current extends TableSettings {
@@ -47,6 +44,8 @@ export class RecordSession {
   #settings: TableSettings | null = null;
   /** Goes up when settings being read are no longer wanted. */
   #version = 0;
+  /** The version being read, if any. */
+  #loading: number | null = null;
   #kept: ReadonlySet<string> = new Set();
   #narrowing: Narrowing = noNarrowing();
   #exported = "";
@@ -77,6 +76,7 @@ export class RecordSession {
   /** Takes the latest look at the page. Says whether this is another record, or one of another table. */
   receive(record: RecordSnapshot | null, { instance, documentId }: { instance: string; documentId: string }): { isOtherRecord: boolean; isOtherTable: boolean } {
     const isOtherTable = record?.table !== this.#record?.table || instance !== this.#instance;
+    const before = this.#record;
     this.#record = record;
     this.#instance = instance;
     if (isOtherTable) this.reloadSettings();
@@ -90,6 +90,8 @@ export class RecordSession {
     const isOtherRecord = identity !== this.#identity;
     if (isOtherRecord) this.#forgetChoices();
     this.#identity = identity;
+    const earlier = isOtherRecord ? [] : (before?.activity.entries ?? []);
+    this.#record = { ...record, activity: { ...record.activity, entries: withKeys(record.activity.entries, earlier) } };
     return { isOtherRecord, isOtherTable };
   }
 
@@ -109,12 +111,13 @@ export class RecordSession {
   }
 
   /**
-   * Reads the settings for this record. Null if there is nothing more to do: they arrived another
-   * way, or were read for a table the user has left, or before something changed them. Rejects if they could not be read.
+   * Reads the settings for this record. Null if there is nothing more to do: they are being read already,
+   * which will serve the latest look at the page as well, or they were read for a table the user has left,
+   * or before something changed them. Rejects if they could not be read.
    */
   async load(read: (place: Place) => Promise<TableSettings>): Promise<Current | null> {
-    if (!this.#record) return null;
-    const version = this.#version;
+    if (!this.#record || this.#loading === this.#version) return null;
+    const version = (this.#loading = this.#version);
     const isUnwanted = () => version !== this.#version || !!this.#settings || !this.#record;
     let settings: TableSettings;
     try {
@@ -122,6 +125,8 @@ export class RecordSession {
     } catch (error) {
       if (isUnwanted()) return null;
       throw error;
+    } finally {
+      if (this.#loading === version) this.#loading = null;
     }
     if (isUnwanted()) return null;
     this.#settings = settings;

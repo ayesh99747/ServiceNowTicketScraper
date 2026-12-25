@@ -1,4 +1,5 @@
 import { selectEntries, type Selection } from "../shared/activity-filter.ts";
+import { isCopyable, loadUncopyable } from "../shared/copy-policy.ts";
 import { buildExport, type ExportFormat, includedAttachments, includedEntries, includedFields } from "../shared/export.ts";
 import { renderJson } from "../shared/json.ts";
 import { renderMarkdown } from "../shared/markdown.ts";
@@ -9,6 +10,7 @@ import { suggestFields, withPolicy } from "../shared/redact.ts";
 import { estimateTokens } from "../shared/tokens.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
 import { renderActivity } from "./activity-panel.ts";
+import { renderChats } from "./chat-bar.ts";
 import { $ } from "./dom.ts";
 import { renderNotice } from "./load-panel.ts";
 import { setUpOutput, showOutputSettings } from "./output-bar.ts";
@@ -21,8 +23,11 @@ import { findingsIn, showFindings, showPreview, showSuggestions, showWholePrevie
 
 let output: OutputSettings = { format: "markdown", promptId: null };
 let savedPrompts: Prompt[] = [];
+let uncopyable: string[] = [];
 const boundary = crypto.randomUUID().slice(0, 8);
 const RENDERERS: Record<ExportFormat, typeof renderMarkdown> = { markdown: renderMarkdown, text: renderText, json: renderJson };
+
+const counted = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** Writes the export again and brings everything that describes it up to date. */
 export function renderOutput(): void {
@@ -34,7 +39,7 @@ export function renderOutput(): void {
   const now = new Date();
   // Redaction keeps the entries in their places, so what is chosen on the original holds for the copy.
   const selection = selectEntries(record, prefs, narrowing, now);
-  const build = (replaced: number) => buildExport(redacted.record, prefs, { now, boundary, selection, redacted: enabled ? replaced : null });
+  const build = (replaced: number) => buildExport(redacted.record, prefs, { now, boundary, selection, lookalikes: redacted.lookalikes, redacted: enabled ? replaced : null });
   const render = RENDERERS[output.format];
   // The count goes into the export, and is only known once it has been written.
   const draft = build(0);
@@ -47,6 +52,22 @@ export function renderOutput(): void {
   showSuggestions(enabled && kinds.sensitive ? suggestFields(record.fields, suggestions, new Set([...sensitiveFields, ...policy.sensitiveFields])) : []);
   const chosen = includedFields(record, prefs).length;
   const entries = selection.chosen.size;
+  const workNotes = includedEntries(redacted.record, prefs, selection).filter(({ kind }) => kind === "work_note");
+  const files = draft.attachments.length;
+  const mayCopy = isCopyable(record.table, uncopyable);
+  $<HTMLButtonElement>("copy").disabled = !mayCopy;
+  $("copy-reason").hidden = mayCopy;
+  renderChats({
+    mayCopy,
+    facts: { table: record.table, redacted: enabled && Object.values(kinds).every(Boolean), privacy: prefs.privacy, workNotes: workNotes.length },
+    lines: [
+      `${counted(draft.fields.length, "field")} and ${counted(entries, "activity entry", "activity entries")}, of which ${counted(workNotes.length, "internal work note")}`,
+      ...(files ? [counted(files, "attachment name")] : []),
+      enabled ? `Redaction on: ${counted(replaced, "value")} replaced${findings.length > replaced ? `, ${findings.length - replaced} left in` : ""}` : "Redaction off",
+      `Privacy mode ${prefs.privacy ? "on" : "off"}`,
+    ],
+    workNotes,
+  });
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
   $("size").textContent = `${exported.length.toLocaleString()} characters, ~${estimateTokens(exported).toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
   setStatus("");
@@ -71,6 +92,8 @@ function renderPrivacy(chosen: number, record: RecordSnapshot, prefs: TablePrefe
   if (summary.textContent !== text) summary.textContent = text;
 }
 
+const canCopy = () => !!session.current && isCopyable(session.current.record.table, uncopyable);
+
 /** The export with the time of now, or null when there is nothing to export. */
 export function exportNow(): string | null {
   if (!session.current) return null;
@@ -80,7 +103,7 @@ export function exportNow(): string | null {
 
 export async function copyExport(): Promise<boolean> {
   const text = exportNow();
-  if (text === null) return false;
+  if (text === null || !canCopy()) return false;
   try {
     await navigator.clipboard.writeText(text);
     setStatus("Copied to clipboard");
@@ -93,8 +116,10 @@ export async function copyExport(): Promise<boolean> {
   }
 }
 
+/** With what the organisation says about copying. Rejects if either could not be read. */
 export async function loadOutputSettings(): Promise<void> {
-  const { settings, saved } = await loadOutput();
+  const [{ settings, saved }, tables] = await Promise.all([loadOutput(), loadUncopyable()]);
+  uncopyable = tables;
   output = settings;
   savedPrompts = saved;
   showOutputSettings({ settings, saved });
@@ -128,4 +153,10 @@ export function setUpExport(): void {
     },
   });
   $("copy").addEventListener("click", () => void copyExport());
+  // The preview, the values in the lists and the review before pasting could be copied by hand.
+  for (const type of ["copy", "cut", "dragstart"]) {
+    document.addEventListener(type, (event) => {
+      if (session.current && !canCopy() && !(event.target as Element).closest?.("input, textarea")) event.preventDefault();
+    });
+  }
 }

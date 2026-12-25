@@ -1,21 +1,100 @@
-import { type CancelChatMessage, type Chat, type ChatFailedMessage, CHATS, type OpenChatMessage } from "../shared/chats.ts";
+import { type AiPolicy, isClear, loadAiPolicy, obstacles, type PasteFacts } from "../shared/ai-policy.ts";
+import { type CancelChatMessage, type Chat, type ChatEndedMessage, type ChatOutcome, CHATS, type OpenChatMessage } from "../shared/chats.ts";
+import type { ActivityEntry } from "../shared/types.ts";
+import { askForReview, setUpReview } from "./chat-review.ts";
 import { $ } from "./dom.ts";
-import { setStatus } from "./problems.ts";
+import { setStatus, showProblem } from "./problems.ts";
 
-/** The last request from here, to know whether a failure is about it. */
-let last: { id: string; fail: () => void } | null = null;
+/** What went wrong, for the outcomes that are neither a success nor the user's own doing. */
+const FAILURES: Partial<Record<ChatOutcome, (name: string) => string>> = {
+  occupied: (name) => `Not pasted into ${name}, because there was already something in the chat box.`,
+  moved: (name) => `Not pasted into ${name}, because the tab moved on to something else.`,
+  "timed-out": (name) => `Not pasted into ${name}, because its chat box could not be found.`,
+  refused: (name) => `Not pasted into ${name}, because its chat box did not take it.`,
+  expired: (name) => `Not opened: ${name} needs your permission.`,
+};
+
+/** An export as it stands, by what matters to a chat. */
+export interface ExportSummary {
+  facts: Omit<PasteFacts, "reviewed">;
+  /** Whether this record may be copied at all. */
+  mayCopy: boolean;
+  /** For the user, one line each. */
+  lines: string[];
+  workNotes: ActivityEntry[];
+}
+interface Ready {
+  text: string;
+  tabId: number;
+}
+
+let policy: AiPolicy | null = null;
+let summary: ExportSummary | null = null;
+
+/** Those from here that have not ended, to know which news is about them. */
+const requests = new Map<string, { name: string; fail: (reason: string) => void }>();
 
 /** Whether the background script did what was asked. */
 const ask = (message: OpenChatMessage | CancelChatMessage): Promise<boolean> => chrome.runtime.sendMessage(message).then((answer) => answer === true, () => false);
 
-/** `getText` returns what to paste, or null if there is nothing ready. */
-export function setUpChats(getText: () => string | null): void {
-  // Left over if Chrome's question went unanswered and closed the popup.
-  void ask({ type: "cancel-chat" });
-  chrome.runtime.onMessage.addListener((message: ChatFailedMessage) => {
-    if (message.type === "chat-failed" && message.id === last?.id) last.fail();
+export interface ChatActions {
+  /** What to paste and the tab it is from, or null if there is nothing ready. Brings the summary up to date. */
+  getReady(): Ready | null;
+  /** Turns on what the organisation requires. */
+  turnOn(required: { redaction: boolean; privacy: boolean }): void;
+}
+
+export function setUpChats({ getReady, turnOn }: ChatActions): void {
+  setUpReview();
+  chrome.runtime.onMessage.addListener(({ type, id, outcome }: ChatEndedMessage) => {
+    const request = type === "chat-ended" && requests.get(id);
+    if (!request) return;
+    requests.delete(id);
+    if (outcome === "not-opened") return request.fail(`${request.name} could not be opened`);
+    // The chat is in front by now, so this is on top of whatever the panel shows.
+    const failure = FAILURES[outcome]?.(request.name);
+    if (failure) showProblem(`chat:${request.name}`, failure);
   });
-  $("chats").append(...CHATS.map((chat) => chatButton(chat, () => void open(chat, getText()))));
+  $("chats").append(...CHATS.map((chat) => chatButton(chat, () => choose(chat, getReady()))));
+  $("chats-turn-on").addEventListener("click", () => {
+    if (policy && summary) turnOn(obstacles(policy, { ...summary.facts, reviewed: false }));
+    $("chats").querySelector<HTMLElement>("[data-chat]:not([hidden])")?.focus(); // The button is gone.
+  });
+}
+
+/** Rejects if the organisation's policy could not be read. */
+export async function loadChats(): Promise<void> {
+  policy = await loadAiPolicy();
+}
+
+/** Offers the chats the organisation allows for this export, or says what it requires first. */
+export function renderChats(next: ExportSummary): void {
+  summary = next;
+  if (!policy) return;
+  const { chats } = policy;
+  const { table, redaction, privacy } = obstacles(policy, { ...next.facts, reviewed: true });
+  $("chats").hidden = !chats.length;
+  $("chats-label").hidden = table;
+  for (const button of $("chats").querySelectorAll<HTMLButtonElement>("[data-chat]")) {
+    button.hidden = table || !chats.some(({ id }) => id === button.dataset.chat);
+    button.disabled = redaction || privacy;
+  }
+  const required = new Intl.ListFormat("en").format([...(redaction ? ["redaction of everything it looks for"] : []), ...(privacy ? ["Privacy mode"] : [])]);
+  const reason = table ? "Your organisation does not allow records of this table to be opened in an AI chat." : required ? `Your organisation requires ${required} here.` : "";
+  $("chats-reason").hidden = !reason;
+  if ($("chats-reason-text").textContent !== reason) $("chats-reason-text").textContent = reason;
+  $("chats-turn-on").hidden = table;
+}
+
+function choose(chat: Chat, ready: Ready | null): void {
+  if (!ready || !policy || !summary) return;
+  const { facts, lines, workNotes, mayCopy } = summary;
+  const { review, ...rest } = obstacles(policy, { ...facts, reviewed: false });
+  if (!isClear({ ...rest, review: false })) return; // Checked again, because bringing it up to date may have changed it.
+  const go = (reviewed: boolean) => void open(chat, ready, { ...facts, reviewed }, mayCopy && policy!.clipboard);
+  if (!review) return go(false);
+  // Pastes the text as it was reviewed, even if more of the record loads meanwhile.
+  askForReview({ chat: chat.name, lines, workNotes: policy.reviewWorkNotes ? workNotes : [], onAgree: () => go(true) });
 }
 
 function chatButton({ id, name }: Chat, onClick: () => void): HTMLButtonElement {
@@ -31,15 +110,17 @@ function chatButton({ id, name }: Chat, onClick: () => void): HTMLButtonElement 
   return button;
 }
 
-async function open({ id: chatId, name, origins }: Chat, text: string | null): Promise<void> {
-  if (text === null) return;
+async function open({ id: chatId, name, origins }: Chat, { text, tabId }: Ready, facts: PasteFacts, mayCopy: boolean): Promise<void> {
   const id = crypto.randomUUID();
   // Access comes with the extension, so Chrome asks only if the user has limited it since.
   // All three start at once: it can only ask in direct response to a click, and the popup may close at any moment.
-  const copied = navigator.clipboard.writeText(text).then(() => true, () => false);
-  const fail = async (reason: string) => setStatus(`Not opened: ${reason}.${(await copied) ? " Copied to clipboard instead." : ""}`, true);
-  last = { id, fail: () => void fail(`${name} could not be opened`) };
-  const accepted = ask({ type: "open-chat", request: { id, chatId, text } });
+  const copied = mayCopy ? navigator.clipboard.writeText(text).then(() => true, () => false) : Promise.resolve(false);
+  const fail = async (reason: string) => {
+    requests.delete(id);
+    setStatus(`Not opened: ${reason}.${(await copied) ? " Copied to clipboard instead." : ""}`, true);
+  };
+  requests.set(id, { name, fail: (reason) => void fail(reason) });
+  const accepted = ask({ type: "open-chat", request: { id, chatId, tabId, text, copied: mayCopy, facts } });
   const allowed = await chrome.permissions.request({ origins }).catch(() => false);
   if (!(await accepted)) return fail(`${name} could not be opened`);
   if (allowed) return;

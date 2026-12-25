@@ -1,3 +1,5 @@
+import type { PasteFacts } from "./ai-policy.ts";
+
 export type ChatId = "chatgpt" | "claude" | "gemini" | "copilot";
 
 /** A chat site the record can be pasted into. Its origins must also be listed in the manifest. */
@@ -23,28 +25,39 @@ export const CHATS: readonly Chat[] = [
 ];
 
 /** Whether an address is one of the chats. The extension pastes there, and must not read them. */
-export const isChat = (url: string) => {
-  const host = URL.parse(url)?.hostname;
-  return CHATS.some(({ origins }) => origins.some((origin) => new URL(origin.slice(0, -1)).hostname === host));
+export const isChat = (url: string): boolean => {
+  // Not `URL.parse`, which needs Chrome 126.
+  if (!URL.canParse(url)) return false;
+  const { hostname } = new URL(url);
+  return CHATS.some(({ origins }) => origins.some((origin) => new URL(origin.slice(0, -1)).hostname === hostname));
 };
+
+/** How a request ended. `cancelled` includes being replaced by a newer one. */
+export type ChatOutcome = "pasted" | "occupied" | "moved" | "closed" | "timed-out" | "refused" | "not-opened" | "cancelled" | "expired";
 
 export interface ChatRequest {
   id: string;
   chatId: ChatId;
+  /** The tab the record is from. */
+  tabId: number;
   text: string;
+  /** Whether the text is on the clipboard too, which the organisation can rule out. */
+  copied: boolean;
+  facts: PasteFacts;
 }
 /** Sent by the popup, which closes when a new tab opens and so cannot do the pasting itself. Answered with whether it was accepted. */
 export interface OpenChatMessage {
   type: "open-chat";
   request: ChatRequest;
 }
-/** Sent by the popup when the user refuses access. Without an id it is about any request still waiting. */
+/** Sent by the popup when the user refuses access, and by the note on the chat's page. */
 export interface CancelChatMessage {
   type: "cancel-chat";
-  id?: string;
-}
-/** Sent by the background script when an accepted request came to nothing. */
-export interface ChatFailedMessage {
-  type: "chat-failed";
   id: string;
+}
+/** Sent by the background script when an accepted request has ended, however it did. */
+export interface ChatEndedMessage {
+  type: "chat-ended";
+  id: string;
+  outcome: ChatOutcome;
 }
