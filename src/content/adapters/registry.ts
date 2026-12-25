@@ -1,4 +1,5 @@
 import type { RecordSnapshot } from "../../shared/types.ts";
+import { inOneScan } from "../dom.ts";
 import type { ExtractionAdapter } from "./adapter.ts";
 import { classicAdapter } from "./classic/index.ts";
 import { workspaceAdapter } from "./workspace/index.ts";
@@ -16,7 +17,7 @@ export function extractRecord(doc: Document): RecordSnapshot | null {
 }
 
 export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<boolean> {
-  const adapter = adapters.find((candidate) => candidate.extract(doc));
+  const adapter = inOneScan(doc, () => adapters.find((candidate) => candidate.extract(doc)));
   return (await adapter?.loadRest?.(doc, onProgress, signal)) ?? false;
 }
 

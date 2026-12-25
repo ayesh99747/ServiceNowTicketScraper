@@ -12,6 +12,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* Not in vw: Chrome sizes the popup to its content, so a width that follows the window shrinks it. */
 body { width: 780px; margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, sans-serif; }
 h1 { margin: 0; font-size: 15px; font-weight: 650; }
 .muted { color: var(--muted); }
@@ -44,9 +45,11 @@ footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); backgro
 
 .presets { padding: 8px 14px; border-bottom: 1px solid var(--line); }
 .presets .row { display: flex; align-items: center; gap: 12px; }
-.presets select, .presets input { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
+.presets select, .presets input, .presets textarea { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 #preset-actions { margin-top: 5px; }
-#preset-form { margin-top: 8px; }
+.presets .share { margin-top: 5px; }
+#preset-form, #preset-import-form { margin-top: 8px; }
+#preset-import-form textarea { width: 100%; margin: 4px 0; font: 12px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
 #preset-form .row { margin-top: 4px; }
 #preset-problem { margin: 4px 0 0; color: var(--warn-text); }
 #preset-problem:empty { display: none; }
@@ -84,7 +87,10 @@ legend:has(.choice) { width: 100%; padding: 7px 0 0; }
 .switch { font-weight: 550; }
 #redaction-caution { padding: 5px 8px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); }
 #findings { max-height: 112px; margin: 0; padding: 0; overflow: auto; list-style: none; }
-#findings label { padding: 2px 0; }
+#findings li { display: flex; align-items: center; gap: 8px; }
+#findings label { min-width: 0; padding: 2px 0; }
+#findings .locate { border: 0; background: none; cursor: pointer; }
+#findings .locate:hover { text-decoration: underline; }
 #findings span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #findings .muted { flex: none; margin-left: auto; padding-right: 6px; font-size: 12px; }
 .redaction summary { margin-top: 6px; color: var(--accent); cursor: pointer; }
@@ -94,11 +100,13 @@ legend:has(.choice) { width: 100%; padding: 7px 0 0; }
 .formats textarea { display: block; width: 100%; margin: 3px 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: 12px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
 .formats .muted { font-size: 12px; }
 mark { border-radius: 3px; background: var(--warn-bg); color: var(--warn-text); }
+mark.located { outline: 2px solid currentColor; }
 .choice .tools { display: flex; grid-column: 3; grid-row: 1; gap: 8px; }
 .choice .pin { padding: 0; border: 0; background: none; color: var(--muted); font-size: 14px; line-height: 18px; }
 .choice .pin:hover, .choice .pin[aria-pressed="true"] { color: var(--accent); }
 .choice .mark { padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; }
-.choice .mark:hover { text-decoration: underline; }
+.choice .mark:hover:enabled { text-decoration: underline; }
+.choice .mark:disabled { cursor: default; }
 .choice .mark[aria-pressed="true"] { color: var(--warn-text); font-weight: 550; }
 
 #preview { margin: 0; padding: 12px 14px; background: var(--panel); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

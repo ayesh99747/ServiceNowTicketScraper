@@ -46,6 +46,21 @@
               <button type="button" id="preset-rename" class="link">Rename</button>
               <button type="button" id="preset-delete" class="link">Delete</button>
             </div>
+            <div class="row share">
+              <button type="button" id="preset-import" class="link">Import</button>
+              <button type="button" id="preset-export" class="link" title="Saves this table's presets as a file, with field names and no record data" hidden>Export</button>
+              <span id="preset-import-status" class="muted" role="status"></span>
+            </div>
+            <form id="preset-import-form" hidden>
+              <label for="preset-import-text">Paste an exported preset file, or choose one</label>
+              <textarea id="preset-import-text" rows="3" spellcheck="false"></textarea>
+              <input type="file" id="preset-import-file" accept=".json,application/json" hidden />
+              <div class="row">
+                <button class="link">Import</button>
+                <button type="button" id="preset-import-choose" class="link">Choose file</button>
+                <button type="button" id="preset-import-cancel" class="link">Cancel</button>
+              </div>
+            </form>
             <form id="preset-form" hidden>
               <label for="preset-name" id="preset-question"></label>
               <div class="row">
@@ -74,6 +89,7 @@
             <fieldset>
               <legend>Options</legend>
               <label class="choice"><input type="checkbox" id="include-empty" /><span>Include empty fields</span></label>
+              <label class="choice"><input type="checkbox" id="include-attachments" /><span id="attachments-label">Attachment names</span></label>
               <label class="choice"><input type="checkbox" id="privacy" aria-describedby="privacy-help" /><span>Privacy mode</span><span id="privacy-help" class="value">Leaves out the record's number, link and field changes</span></label>
               <label class="choice"><input type="checkbox" id="include-link" /><span>Include link to record</span></label>
             </fieldset>
@@ -97,7 +113,7 @@
               <textarea id="prompt-text" rows="7" placeholder="What the LLM should do with the record" aria-label="Prompt text"></textarea>
               <p id="prompt-problem" role="alert"></p>
               <div class="row">
-                <button class="link">Save</button>
+                <button id="prompt-save" class="link">Save</button>
                 <button type="button" id="prompt-save-new" class="link">Save as new</button>
                 <button type="button" id="prompt-remove" class="link"></button>
                 <button type="button" id="prompt-cancel" class="link">Cancel</button>
@@ -114,6 +130,7 @@
                 <summary>What to look for</summary>
                 <div id="redact-kinds"></div>
                 <p class="muted">To always redact a field, click <b>Mark sensitive</b> next to it.</p>
+                <p id="redact-policy" class="muted" hidden></p>
                 <div class="formats">
                   <label>Your ID formats<textarea id="redact-patterns" rows="2" spellcheck="false" placeholder="EMP-####"></textarea><span class="muted"># is a digit, @ is a letter. One per line.</span></label>
                   <label>Your internal domains<textarea id="redact-domains" rows="2" spellcheck="false" placeholder="corp.example.com"></textarea><span class="muted">One per line. Subdomains are included.</span></label>
@@ -129,7 +146,7 @@
         <span id="field-count"></span>
         <span id="size" class="muted"></span>
         <span id="status" role="status"></span>
-        <button type="button" id="copy" class="primary">Copy Markdown</button>
+        <button type="button" id="copy" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">Copy Markdown</button>
       </footer>
     </div>
     <script src="popup.js"></script>

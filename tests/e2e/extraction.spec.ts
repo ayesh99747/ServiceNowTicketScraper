@@ -66,6 +66,11 @@ test("reads catalog variables and currency on a requested item", async ({ page }
   expect(record!.fields.at(-1)!.section).toBe("Variables");
 });
 
+test("lists the names of attachments", async ({ page }) => {
+  expect((await extract(page, requestedItem))!.attachments).toEqual([{ name: "error.log", size: "12 KB" }, { name: "Screen shot 1.png", size: "" }, { name: "[URGENT] logs.txt", size: "" }, { name: "syslog", size: "3 MB" }]);
+  expect((await extract(page, incident))!.attachments).toEqual([]);
+});
+
 test("reads custom tables, rich text, and never exports a bare sys_id", async ({ page }) => {
   const record = await extract(page, customTable);
   expect(record!.table).toBe("u_facility_ticket");

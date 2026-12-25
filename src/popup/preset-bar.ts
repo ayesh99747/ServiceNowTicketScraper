@@ -8,6 +8,10 @@ export interface PresetActions {
   update(): Promise<void>;
   rename(name: string): Promise<void>;
   remove(): Promise<void>;
+  /** Offers the table's own presets as a file. */
+  exportFile(): void;
+  /** Resolves to what was done. Rejects with a message for the user. */
+  importFile(text: string): Promise<string>;
 }
 interface State {
   presets: Preset[];
@@ -24,18 +28,28 @@ export function renderPresets(next: State): void {
   state = next;
   const { presets, active, edited } = next;
   const select = $<HTMLSelectElement>("preset");
-  const options = [new Option(presets.length ? "No preset" : "No presets yet", ""), ...presets.map(({ id, name }) => new Option(id === active?.id && edited ? `Edited: ${name}` : name, id))];
+  const options = [new Option(presets.length ? "No preset" : "No presets yet", ""), ...presets.map(({ id, name, managed }) => new Option(`${id === active?.id && edited ? "Edited: " : ""}${name}${managed ? " (organisation)" : ""}`, id))];
   const key = (list: Iterable<HTMLOptionElement>) => JSON.stringify([...list].map((o) => [o.value, o.text]));
   // Rebuilding would close the list while the user has it open.
   if (key(select.options) !== key(options)) select.replaceChildren(...options);
   select.value = active?.id ?? "";
   select.disabled = !presets.length;
-  $("preset-actions").hidden = !active || mode !== null;
-  $("preset-update").hidden = $("preset-revert").hidden = !edited;
+  showActions();
+  $("preset-revert").hidden = !edited;
+  $("preset-update").hidden = !edited || !!active?.managed;
+  $("preset-rename").hidden = $("preset-delete").hidden = !!active?.managed;
+  $("preset-export").hidden = presets.every(({ managed }) => managed);
+}
+
+/** An organisation's preset has nothing to offer until it is edited. */
+function showActions(): void {
+  const { active, edited } = state;
+  $("preset-actions").hidden = !active || mode !== null || (!!active.managed && !edited);
 }
 
 function openForm(next: Mode): void {
   mode = next;
+  $("preset-import-form").hidden = true;
   const input = $<HTMLInputElement>("preset-name");
   input.hidden = next === "delete";
   input.value = next === "rename" ? state.active!.name : "";
@@ -52,12 +66,54 @@ function openForm(next: Mode): void {
 function closeForm(): void {
   mode = null;
   $("preset-form").hidden = true;
-  $("preset-actions").hidden = !state.active;
+  showActions();
+}
+
+function setUpImport(actions: PresetActions): void {
+  const [form, text, file, status] = [$("preset-import-form"), $<HTMLTextAreaElement>("preset-import-text"), $<HTMLInputElement>("preset-import-file"), $("preset-import-status")];
+  const close = () => {
+    form.hidden = true;
+    text.value = file.value = "";
+    $("preset-import").focus();
+  };
+  const run = async (contents: string) => {
+    try {
+      status.textContent = await actions.importFile(contents);
+      close();
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : "The import failed.";
+    }
+  };
+  $("preset-export").addEventListener("click", () => actions.exportFile());
+  $("preset-import").addEventListener("click", () => {
+    if (!form.hidden) return close();
+    closeForm();
+    status.textContent = "";
+    form.hidden = false;
+    text.focus();
+  });
+  $("preset-import-choose").addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const chosen = file.files?.[0];
+    if (chosen) await run(await chosen.text());
+    file.value = ""; // So that choosing the same file again counts as a change.
+  });
+  $("preset-import-cancel").addEventListener("click", close);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void run(text.value);
+  });
+  form.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault(); // Otherwise it closes the whole popup.
+    close();
+  });
 }
 
 export function setUpPresets(actions: PresetActions): void {
   const input = $<HTMLInputElement>("preset-name");
   input.maxLength = MAX_NAME_LENGTH;
+  setUpImport(actions);
   $("preset").addEventListener("change", (event) => {
     closeForm();
     actions.choose((event.target as HTMLSelectElement).value || null);

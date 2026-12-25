@@ -27,7 +27,7 @@ Both adapters are split the same way:
 | `workspace/history.ts` | Builds the history, and keeps entries the page drops |
 | `workspace/load-rest.ts` | Scrolls through the record when the user asks |
 
-`journals.ts`, `history.ts` and `humanize.ts` beside them hold what the adapters share.
+`attachments.ts`, `journals.ts`, `history.ts` and `humanize.ts` beside them hold what the adapters share.
 
 ## Add or change an export format
 
@@ -84,6 +84,7 @@ The component names come from public code that reads live workspaces, and are li
 `findRecord` starts from the fields and works outwards to the form, because the wrappers vary between versions. If it had to guess at the form, the snapshot carries a warning. When it finds nothing, the popup offers **Copy page structure** (`src/content/structure.ts`), which shows how the page is built without its content.
 
 - **Shadow roots.** Selectors on the document do not reach inside web components. Use `deepElements`, `composedParent` and `readText` from `dom.ts`, which do. For an element's own shadow root use `shadowOf`, which also reads closed ones.
+- **One walk per look.** These pages can hold over 10,000 elements. For the whole page use `allElements`, which walks it once for everything inside `inOneScan`. Wrap costly lookups in `oncePerScan`.
 - **Several records in one page.** Records in other workspace tabs stay in the page, hidden. Always start from `findRecord`, which picks the one on screen.
-- **On-demand rendering.** An empty shell means "not loaded", not "empty". A field can be dropped again when it leaves the screen, so `merge.ts` keeps its value until the popup closes. It does the same for activity entries, which have no ID, so they are matched by author, type, date and text.
+- **On-demand rendering.** An empty shell means "not loaded", not "empty". A field can be dropped again when it leaves the screen, so `merge.ts` keeps its value until the popup closes. Records are told apart by `url`, or by `draftKey` if unsaved. It does the same for activity entries, which have no ID, so they are matched by author, type, date and text.
 - **Codes and labels.** A dropdown's `value` attribute is the stored code. Read the text shown on it.

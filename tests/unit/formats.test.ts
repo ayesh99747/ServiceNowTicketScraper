@@ -6,6 +6,7 @@ import { renderJson } from "../../src/shared/json.ts";
 import { escapeInline, renderMarkdown } from "../../src/shared/markdown.ts";
 import { renderText } from "../../src/shared/plain-text.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
+import { estimateTokens } from "../../src/shared/tokens.ts";
 import type { RecordSnapshot } from "../../src/shared/types.ts";
 
 const record = (description: string, more: Partial<RecordSnapshot> = {}): RecordSnapshot => ({
@@ -85,4 +86,17 @@ test("stays quick on long text", () => {
   const start = performance.now();
   for (const unit of ["a", "a.", " ", "<a ", "[", "`\n", "at x(", "*_", "\\", "2026-01-01 10:00\n", "Error", '"a" ']) markdown(unit.repeat(20_000));
   assert.ok(performance.now() - start < 4000, `took ${performance.now() - start} ms`);
+});
+
+test("lists attachments in every format, unless they were left out", () => {
+  const snapshot = record("x", { attachments: [{ name: "error-*1*.log", size: "12 KB" }, { name: "a.png", size: "" }] });
+  assert.match(renderMarkdown(build(snapshot)), /## Attachments\n\nNames only\. .*\n\n- error-\\\*1\\\*\.log \(12 KB\)\n- a\.png\n/);
+  assert.match(renderText(build(snapshot)), /ATTACHMENTS\nNames only\. .*\n- error-\*1\*\.log \(12 KB\)\n- a\.png\n/);
+  assert.deepEqual(JSON.parse(renderJson(build(snapshot))).attachments, [{ name: "error-*1*.log", size: "12 KB" }, { name: "a.png", size: null }]);
+  const without = buildExport(snapshot, { ...defaultPreferences(), attachments: false }, context);
+  for (const render of [renderMarkdown, renderText, renderJson]) assert.doesNotMatch(render(without), /a\.png/);
+});
+
+test("estimates tokens to two digits", () => {
+  assert.deepEqual(["", "abcd", "a".repeat(4950), "記録".repeat(50)].map(estimateTokens), [0, 1, 1200, 100]);
 });

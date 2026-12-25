@@ -1,4 +1,4 @@
-import { composedParent, deepElements, isHidden, readText, singleLine } from "../../dom.ts";
+import { allElements, composedParent, isHidden, readText, singleLine } from "../../dom.ts";
 
 const TAB = "[role='tab'], .now-tab";
 const isSelected = (tab: Element) => tab.getAttribute("aria-selected") === "true" || tab.classList.contains("is-selected");
@@ -15,16 +15,20 @@ interface Strip {
   selected: Element;
 }
 
-/** Tab strips on screen that have a Details tab and an open tab. English only. */
+/** Names a page may give a tab, which stay the same in every language. */
+const NAMING = ["data-itemid", "data-route", "data-id", "name", "id"];
+const isNamedDetails = (tab: Element) => NAMING.some((name) => /^(?:record[-_])?details$/i.test(tab.getAttribute(name) ?? ""));
+
+/** Tab strips on screen that have a Details tab and an open tab. Without a name to go by, English only. */
 function detailStrips(doc: Document): Strip[] {
   const strips = new Map<Element, Element[]>();
-  for (const el of deepElements(doc)) {
+  for (const el of allElements(doc)) {
     if (!el.matches(TAB) || isHidden(el) || !el.getBoundingClientRect().width) continue;
     const strip = el.closest("[role='tablist']") ?? el.parentElement ?? el;
     strips.set(strip, [...(strips.get(strip) ?? []), el]);
   }
   return [...strips].flatMap(([el, tabs]) => {
-    const details = tabs.find((tab) => /^details$/i.test(titleOf(tab)));
+    const details = (tabs.find(isNamedDetails) ?? tabs.find((tab) => /^details$/i.test(titleOf(tab))));
     const selected = tabs.find(isSelected);
     return details && selected ? [{ el, details: details as HTMLElement, selected }] : [];
   });
@@ -64,7 +68,7 @@ const unopened = (strip: Strip | undefined): FormTab | null =>
 export function detailsTabFor(doc: Document, form: Element, shells: Element[]): FormTab | null {
   const strips = detailStrips(doc);
   if (!strips.length) return null;
-  const position = new Map([...deepElements(doc)].map((el, i) => [el, i]));
+  const position = new Map(allElements(doc).map((el, i) => [el, i]));
   // Records can be nested. The last strip before the form is the innermost.
   return unopened(strips.filter((strip) => governs(strip, form, shells, position)).at(-1));
 }

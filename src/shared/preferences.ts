@@ -12,6 +12,8 @@ export interface TablePreferences {
   activity: Record<ActivityKind, boolean>;
   includeEmpty: boolean;
   includeLink: boolean;
+  /** Names of attached files. */
+  attachments: boolean;
   /** Leaves out what identifies the record, and activity that repeats field values. */
   privacy: boolean;
   /** The preset these choices came from, and whether they have been changed since. */
@@ -25,6 +27,7 @@ export function defaultPreferences(): TablePreferences {
     activity: { comment: true, work_note: true, field_change: true, email: true, other: true },
     includeEmpty: false,
     includeLink: false,
+    attachments: true,
     privacy: false,
   };
 }
@@ -61,7 +64,9 @@ export async function loadPreferences(table: string): Promise<TablePreferences> 
   const key = storageKey(table);
   const stored = (await chrome.storage.local.get(key))[key] as Partial<TablePreferences> | undefined;
   const defaults = defaultPreferences();
-  return { ...defaults, ...stored, activity: { ...defaults.activity, ...stored?.activity } };
+  // Choices from before attachments could be read must not start exporting them, unless they were to export everything.
+  const attachments = stored?.attachments ?? stored?.selectByDefault ?? defaults.attachments;
+  return { ...defaults, ...stored, attachments, activity: { ...defaults.activity, ...stored?.activity } };
 }
 
 export async function savePreferences(table: string, prefs: TablePreferences): Promise<void> {

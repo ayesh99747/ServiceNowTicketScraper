@@ -25,6 +25,10 @@ After rebuilding, click the reload arrow on the extension's card.
 2. Choose the fields and activity types to include. Each table remembers its own choices.
 3. Check any warnings and the preview, then click **Copy**.
 
+**Ctrl+Enter** (**Cmd+Enter** on a Mac) copies and closes the popup. A pinned panel stays open. **Alt+Shift+M** opens the extension, unless something else already uses that shortcut. You can change it at `chrome://extensions/shortcuts`.
+
+The footer estimates how many tokens the export will use. Models count differently, so treat it as a rough size.
+
 The popup updates while it is open if the page is still loading. Chrome closes it when you click on the page. To keep it open, pin it.
 
 ### Pinning to the side
@@ -63,6 +67,43 @@ A preset includes only the fields it was saved with, so a field it has never see
 
 With **No preset**, everything is selected and the options are back to their defaults, including Privacy mode, which is off. Picking it, or deleting the preset in use, resets your choices to that. Anything you untick afterwards is remembered for the table as usual.
 
+#### Sharing presets
+
+**Export** saves the current table's presets as a file. **Import** adds presets from such a file, pasted or chosen, for whichever tables it names. The file holds table names, field names, options and preset names, and no record data. Importing never replaces a preset: one with a name you already use gets a number, and an exact copy is skipped. If choosing a file closes the popup, paste the contents or pin the extension first.
+
+An organisation can provide presets through Chrome's enterprise policy for this extension. They are marked "(organisation)" and cannot be changed, but **Save as new** makes a copy that can. [managed-schema.json](src/managed-schema.json) lists every setting:
+
+```json
+{
+  "presets": [
+    {
+      "table": "incident",
+      "name": "Customer response",
+      "fields": ["short_description", "description"],
+      "activity": { "comment": true, "work_note": false, "field_change": false, "email": false, "other": false }
+    }
+  ]
+}
+```
+
+Leaving out `fields` selects every field, and an activity type that is not mentioned is included.
+
+The same policy can provide prompts and redaction settings:
+
+```json
+{
+  "prompts": [{ "name": "Customer reply", "text": "Write a reply to the customer about the record below." }],
+  "redaction": {
+    "enabled": true,
+    "patterns": ["EMP-#####"],
+    "domains": ["corp.example.com"],
+    "sensitiveFields": [{ "table": "incident", "fields": ["caller_id"] }]
+  }
+}
+```
+
+Its ID formats, domains and sensitive fields are added to each user's own and cannot be removed. `enabled` only decides whether redaction starts out on: once a user has changed any redaction setting, their own choice counts, including one made before the policy. Users can always turn redaction off or leave a value in, so this is a default and not a safeguard.
+
 ### Formats and prompts
 
 Pick a **Format** above the preview:
@@ -85,21 +126,22 @@ Tick **Redact sensitive data** above the preview to replace sensitive values wit
 | --- | --- |
 | Email addresses, IP addresses | By their format, IPv4 and IPv6 |
 | Telephone numbers | International and common national formats, or a number next to a word such as "phone" or "call" |
-| Credentials and access tokens | Known token formats, private keys, passwords in addresses, and what follows words such as "password:" or "token=" |
+| Credentials and access tokens | Known token formats, private keys, passwords in addresses, ServiceNow session cookies and tokens, and what follows words such as "password:" or "token=" |
 | Employee and customer IDs | A number after words such as "employee ID" or "customer number", and any **ID formats** you add |
 | Internal URLs | Your instance, private IP addresses, single-word hosts, endings such as `.local` and `.corp`, and any **internal domains** you add |
 | Sensitive fields | Any field you mark with **Mark sensitive** |
 
 The words it goes by are English.
 
-- **Review:** everything found in the export is listed above the preview, and placeholders are highlighted. Untick a value to leave it in. That lasts until you close the popup or move to another record.
+- **Overlaps:** when one match is inside another, such as a password in an internal URL, the whole is replaced and named after the more serious one.
+- **Review:** everything found in the export is listed above the preview, and placeholders are highlighted. Click a placeholder in the list to find it in the preview, and again for the next place. Untick a value to leave it in. That lasts until you close the popup or move to another record.
 - **Sensitive fields:** the value is also replaced wherever comments, authors or field changes repeat it, even if you leave the field itself out. Mark **Caller**, for example, to hide the caller's name throughout. Only the full value is found elsewhere, so "Abel" alone would stay when the caller is "Abel Tuter". Values under four characters are only replaced in the field itself. A value the page has not loaded cannot be found elsewhere, so use **Load the rest** first.
 - **Settings:** redaction is off until you turn it on, and then stays on for every table. Presets do not change it. Each table has its own sensitive fields.
 - **Dates and ticket numbers** are left as they are. To hide ticket numbers, add a format such as `INC#######`.
 
 ### Workspaces
 
-Open the tab that shows the record's form, usually **Details**. If you are on another tab, such as **Overview**, the popup offers an **Open Details** button that switches for you. If fields were found on that tab, they are shown with a warning that they may be only a summary. The extension goes by the tabs directly above the form, and does not offer to switch if more than one part of the page could be meant. It recognises the tab by its English name. If several records are open, the one on screen is used.
+Open the tab that shows the record's form, usually **Details**. If you are on another tab, such as **Overview**, the popup offers an **Open Details** button that switches for you. If fields were found on that tab, they are shown with a warning that they may be only a summary. The extension goes by the tabs directly above the form, and does not offer to switch if more than one part of the page could be meant. It recognises the tab by a fixed name if the page gives it one, and otherwise by its English title. If several records are open, the one on screen is used.
 
 If the form is showing but the popup says "No record found", click **Copy page structure** and send the result to whoever maintains the extension. It lists component names and sizes, with no record text, values or IDs. Never share the page's own source: it can contain a token for your session.
 
@@ -113,6 +155,7 @@ The record is marked as **untrusted content**, and the LLM is told not to follow
 
 - **Fields** on every form tab, open or not. Fields hidden by a UI policy or client script, password fields and unsent comment drafts are left out. So are fields in a collapsed section when the form is not using tabs.
 - **Empty fields** are left out unless you choose **Include empty fields**.
+- **Attachments** are listed by name, with their size if the page shows it, unless you untick **Attachment names**. The files are never opened. Only those the page is showing can be listed, so in a workspace open the attachments panel first. No list does not mean there are no attachments.
 - **Activity** is listed oldest first. Every comment is headed "Customer-facing comment", whoever wrote it, and every work note "Internal work note". An entry of any other type keeps ServiceNow's own label and is never assumed to be customer-facing.
 - **Identifier:** the heading shows the record's number, unless you deselect that field or every field.
 - **Warnings** about the record or its activity are listed at the end of the export, so the LLM knows about the gaps.
@@ -125,7 +168,7 @@ Deselecting a field does not remove its value from activity, where it can appear
 - every field change, including those listed with a comment
 - entries of a type the extension does not recognise, since they may be field changes
 
-Other selected fields stay, and so does the full text of comments, work notes and emails, with their authors and dates. The popup lists what is still included. It cannot find names or sensitive details in free text, so read the preview, or untick those types too. Like your other choices, the setting is remembered for each table.
+Other selected fields stay, and so do attachment names and the full text of comments, work notes and emails, with their authors and dates. The popup lists what is still included. It cannot find names or sensitive details in free text, so read the preview, or untick those types too. Like your other choices, the setting is remembered for each table.
 
 ### Incomplete activity
 
@@ -140,7 +183,7 @@ You are warned when:
 - the form has no activity stream
 - a workspace has not loaded some entries, shows them shortened, or only holds those near where you have scrolled to
 
-These are signs, not proof. ServiceNow does not always reveal that entries are missing, so no warning does not guarantee a complete history. The checks for a load control, a stated entry count and shortened posts recognise English text only. In a workspace, the extension cannot tell whether an activity filter is on or the form has unsaved edits.
+These are signs, not proof. ServiceNow does not always reveal that entries are missing, so no warning does not guarantee a complete history. The checks for a load control, a stated entry count and shortened posts rely mostly on English text, though workspaces sometimes have markers that do not depend on the language. In a workspace, the extension cannot tell whether an activity filter is on or the form has unsaved edits.
 
 ## Privacy and permissions
 
@@ -161,10 +204,12 @@ Copied text can contain personal data and internal work notes, even with redacti
 
 | Command | Does |
 | --- | --- |
-| `npm run watch` | Rebuilds TypeScript on change. Restart it after editing HTML, CSS or the manifest |
+| `npm run watch` | Rebuilds on change, including HTML, CSS and the manifest |
 | `npm run test:unit` | Tests formatting, ordering and preferences |
 | `npm run test:e2e` | Tests extraction and the built extension in Chromium. Run `npx playwright install chromium` once first |
 | `npm test` | Type check and all tests |
+
+The version is set in `package.json` only, and the build puts it in the manifest. GitHub Actions runs `npm test` on pull requests and on `main`. For a tag such as `v1.7.0`, which must match that version, it also keeps the built extension as a zipped artifact.
 
 The browser tests use mock pages in `tests/fixtures`, not a live instance.
 

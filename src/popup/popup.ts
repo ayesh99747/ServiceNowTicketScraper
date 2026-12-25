@@ -1,5 +1,5 @@
 import { loadPins, savePins, selectPopulated } from "../shared/field-tools.ts";
-import { buildExport, type ExportFormat, includedEntries, includedFields, recordWarnings } from "../shared/export.ts";
+import { buildExport, type ExportFormat, includedAttachments, includedEntries, includedFields, recordWarnings } from "../shared/export.ts";
 import { renderJson } from "../shared/json.ts";
 import { renderMarkdown } from "../shared/markdown.ts";
 import { renderText } from "../shared/plain-text.ts";
@@ -13,8 +13,10 @@ import {
   setSelected,
   type TablePreferences,
 } from "../shared/preferences.ts";
+import { estimateTokens } from "../shared/tokens.ts";
+import { addPresets, readPresetFile, writePresetFile } from "../shared/preset-files.ts";
 import { applyPreset, capture, differs, loadPresets, type Preset, refresh, savePresets } from "../shared/presets.ts";
-import { defaultRedaction, loadRedaction, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields } from "../shared/redact.ts";
+import { defaultRedaction, loadRedaction, noPolicy, type RedactionPolicy, withPolicy, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields } from "../shared/redact.ts";
 import { allPrompts, loadOutput, type OutputSettings, type Prompt, saveOutput, savePrompts } from "../shared/prompts.ts";
 import type { ActivityKind, ExtractedField, RecordSnapshot } from "../shared/types.ts";
 import { $, choice, element } from "./dom.ts";
@@ -38,6 +40,8 @@ let prefs: TablePreferences | null = null;
 let presets: Preset[] = [];
 let redaction: RedactionSettings = defaultRedaction();
 let sensitiveFields = new Set<string>();
+/** What the organisation adds to both of those. */
+let policy: RedactionPolicy = noPolicy();
 /** Values the user chose to leave in this record. Held in memory only. */
 let keptValues = new Set<string>();
 let keptFor = "";
@@ -103,8 +107,8 @@ function togglePin(name: string): void {
 }
 
 function renderFields(current: TablePreferences, fields: ExtractedField[], fresh = false): void {
-  const sensitive = redaction.enabled && redaction.kinds.sensitive ? sensitiveFields : null;
-  renderFieldList({ fields, prefs: current, pinned, sensitive }, fresh);
+  const sensitive = redaction.enabled && redaction.kinds.sensitive ? new Set([...sensitiveFields, ...policy.sensitiveFields]) : null;
+  renderFieldList({ fields, prefs: current, pinned, sensitive, locked: policy.sensitiveFields }, fresh);
 }
 
 function renderActivity(current: TablePreferences, { activity }: RecordSnapshot): void {
@@ -129,22 +133,36 @@ function renderActivity(current: TablePreferences, { activity }: RecordSnapshot)
   if (focused) group.querySelector<HTMLElement>(`[data-kind="${focused}"] input`)?.focus();
 }
 
+/** Repeats the last result while nothing it depends on was replaced. None of it is ever changed in place. */
+function rememberLast<A extends unknown[], R>(work: (...args: A) => R): (...args: A) => R {
+  let last: { args: A; result: R } | null = null;
+  return (...args) => {
+    if (!last?.args.every((arg, i) => arg === args[i])) last = { args, result: work(...args) };
+    return last!.result;
+  };
+}
+/** Goes through every field and entry, so a choice that only affects what is exported must not repeat it. */
+const redact = rememberLast((of: RecordSnapshot, settings: RedactionSettings, marked: Set<string>, added: RedactionPolicy, kept: Set<string>) =>
+  redactRecord(of, withPolicy(settings, added), new Set([...marked, ...added.sensitiveFields]), kept),
+);
+
 function renderOutput(): void {
   if (!record || !prefs) return;
-  const redacted = redactRecord(record, redaction, sensitiveFields, keptValues);
+  const redacted = redact(record, redaction, sensitiveFields, policy, keptValues);
   const context = { now: new Date(), boundary };
-  const render = (replaced: number, prompt = "") =>
-    RENDERERS[output.format](buildExport(redacted.record, prefs!, { ...context, redacted: redaction.enabled ? replaced : null }), prompt);
+  const build = (replaced: number) => buildExport(redacted.record, prefs!, { ...context, redacted: redaction.enabled ? replaced : null });
+  const render = RENDERERS[output.format];
   // The count goes into the export, and is only known once it has been written.
-  const findings = findingsIn(render(0), redacted.findings);
+  const draft = build(0);
+  const findings = redacted.findings.length ? findingsIn(render(draft), draft, redacted.findings) : [];
   const replaced = findings.filter(({ finding }) => !finding.kept).length;
-  exported = render(replaced, allPrompts(savedPrompts).find(({ id }) => id === output.promptId)?.text);
+  exported = render(replaced ? build(replaced) : draft, allPrompts(savedPrompts).find(({ id }) => id === output.promptId)?.text);
   showPreview(exported, findings.map(({ finding }) => finding));
   showFindings(findings);
   const chosen = includedFields(record, prefs).length;
   const entries = includedEntries(record, prefs).length;
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
-  $("size").textContent = `${exported.length.toLocaleString()} characters, ${entries} activity ${entries === 1 ? "entry" : "entries"}${redaction.enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
+  $("size").textContent = `${exported.length.toLocaleString()} characters, ~${estimateTokens(exported).toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${redaction.enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
   $("status").textContent = "";
   renderNotice(record, prefs);
   renderPrivacy(chosen, record, prefs);
@@ -159,7 +177,8 @@ function renderPrivacy(chosen: number, current: RecordSnapshot, choices: TablePr
     .map((kind) => ({ kind, count: entries.filter((entry) => entry.kind === kind).length }))
     .filter(({ count }) => count)
     .map(({ kind, count }) => `${count} ${{ comment: "comment", work_note: "work note", email: "email" }[kind]}${count === 1 ? "" : "s"}`);
-  const still = [`${chosen} selected ${chosen === 1 ? "field" : "fields"}`, ...kinds];
+  const files = includedAttachments(current, choices).length;
+  const still = [`${chosen} selected ${chosen === 1 ? "field" : "fields"}`, ...kinds, ...(files ? [`${files} attachment ${files === 1 ? "name" : "names"}`] : [])];
   const text = `Still included: ${new Intl.ListFormat("en").format(still)}.${kinds.length ? " Their full text, authors and dates are copied, and can mention names or values you left out." : ""}`;
   if (summary.textContent !== text) summary.textContent = text;
 }
@@ -177,7 +196,7 @@ function renderNotice(current: RecordSnapshot, choices: TablePreferences): void 
 }
 
 function renderRecord(next: RecordSnapshot, current: TablePreferences, fresh = false): void {
-  const identity = `${next.table} ${next.url || next.displayValue}`;
+  const identity = `${next.table} ${next.url || next.draftKey || next.displayValue}`;
   if (identity !== keptFor) keptValues = new Set();
   keptFor = identity;
   $("message").hidden = true;
@@ -191,6 +210,8 @@ function renderRecord(next: RecordSnapshot, current: TablePreferences, fresh = f
   renderActivity(current, next);
   $<HTMLInputElement>("include-empty").checked = current.includeEmpty;
   $<HTMLInputElement>("include-link").checked = current.includeLink;
+  $<HTMLInputElement>("include-attachments").checked = current.attachments;
+  $("attachments-label").textContent = `Attachment names: ${next.attachments?.length || "none shown on the page"}`;
   renderOutput();
 }
 
@@ -233,8 +254,9 @@ async function onPageChange(state: PageState): Promise<void> {
       presets = saved;
       redaction = protection.settings;
       sensitiveFields = protection.sensitiveFields;
+      policy = protection.policy;
       pinned = pins;
-      showRedactionSettings(redaction);
+      showRedactionSettings(redaction, policy);
       prefs = refresh(stored, saved);
       fresh = true;
     }
@@ -242,14 +264,16 @@ async function onPageChange(state: PageState): Promise<void> {
   renderRecord(record ?? next, prefs, fresh);
 }
 
-async function copy(): Promise<void> {
+async function copy(): Promise<boolean> {
   renderOutput(); // For the time of the export.
   const status = $("status");
   try {
     await navigator.clipboard.writeText(exported);
     status.textContent = "Copied to clipboard";
+    return true;
   } catch {
     status.textContent = "Copy failed. Select the preview text and copy it.";
+    return false;
   }
 }
 
@@ -310,6 +334,32 @@ setUpPresets({
     presets = await savePresets(record.table, presets.filter((preset) => preset.id !== id));
     replaceChoices(defaultPreferences());
   },
+  exportFile() {
+    if (!record) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([writePresetFile(record.table, presets.filter(({ managed }) => !managed))], { type: "application/json" }));
+    link.download = `${record.table}-presets.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  },
+  async importFile(text) {
+    let here = 0;
+    let elsewhere = 0;
+    for (const [table, incoming] of Map.groupBy(readPresetFile(text), (preset) => preset.table)) {
+      const existing = await loadPresets(table);
+      const saved = await savePresets(table, addPresets(existing, incoming));
+      const added = saved.length - existing.length;
+      if (table !== record?.table) elsewhere += added;
+      else {
+        here = added;
+        presets = saved;
+        if (prefs) showPresets(prefs);
+      }
+    }
+    if (!here && !elsewhere) return "You already have these presets.";
+    const others = `${elsewhere} for other tables`;
+    return here ? `Imported ${here}${elsewhere ? `, and ${others}` : ""}` : `Imported ${others}`;
+  },
 });
 
 const readOutput = () =>
@@ -369,6 +419,16 @@ $<HTMLInputElement>("privacy").addEventListener("change", (event) => {
   update((p) => ({ ...p, privacy }));
   if (record && prefs) renderActivity(prefs, record);
 });
+$<HTMLInputElement>("include-attachments").addEventListener("change", (event) => {
+  const attachments = (event.target as HTMLInputElement).checked;
+  update((p) => ({ ...p, attachments }));
+});
+document.addEventListener("keydown", async (event) => {
+  if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.repeat || !record || !prefs) return;
+  if ((event.target as Element).closest("form")) return; // An unsaved name or prompt would be lost.
+  event.preventDefault();
+  if ((await copy()) && !inPanel) window.close();
+});
 $("load-rest").addEventListener("click", () => requestRest());
 for (const id of ["open-details", "open-details-notice"]) $(id).addEventListener("click", () => openForm?.());
 $("copy").addEventListener("click", () => void copy());
@@ -399,7 +459,7 @@ async function start(): Promise<void> {
       show: watch,
       accessMayHaveChanged(tabId) {
         // A page being read is left alone, because starting over would forget what "Load the rest" found.
-        if (watched?.tabId === tabId && !access) watched.page.rescan();
+        if (watched?.tabId === tabId && (!access || watched.page.isWaiting())) watched.page.rescan();
       },
     });
     // Another window's panel may change the same settings. Saving over them from old copies would lose them.

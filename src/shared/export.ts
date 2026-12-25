@@ -1,5 +1,5 @@
 import { includesActivity, isSelected, selectedFields, type TablePreferences } from "./preferences.ts";
-import type { ActivityEntry, ActivityKind, ExtractedField, RecordSnapshot } from "./types.ts";
+import type { Attachment, ActivityEntry, ActivityKind, ExtractedField, RecordSnapshot } from "./types.ts";
 
 export type ExportFormat = "markdown" | "text" | "json";
 
@@ -31,6 +31,7 @@ export interface ExportDocument {
   fields: ExtractedField[];
   wantsActivity: boolean;
   entries: ActivityEntry[];
+  attachments: Attachment[];
   warnings: string[];
 }
 
@@ -44,6 +45,8 @@ export function includedEntries(record: RecordSnapshot, prefs: TablePreferences)
     .filter((entry) => keepChanges || entry.text || !entry.changes.length)
     .map((entry) => (keepChanges ? entry : { ...entry, changes: [] }));
 }
+
+export const includedAttachments = (record: RecordSnapshot, prefs: TablePreferences): Attachment[] => (prefs.attachments ? (record.attachments ?? []) : []);
 
 /** Warnings about the fields. Those the user left out do not matter, so they are not mentioned. */
 export function recordWarnings(record: RecordSnapshot, prefs: TablePreferences): string[] {
@@ -103,6 +106,7 @@ export function buildExport(record: RecordSnapshot, prefs: TablePreferences, { n
     fields,
     wantsActivity,
     entries,
+    attachments: includedAttachments(record, prefs),
     warnings: [
       ...recordWarnings(record, prefs),
       // A history that could not be read must not look like one that is empty.
@@ -112,6 +116,9 @@ export function buildExport(record: RecordSnapshot, prefs: TablePreferences, { n
     ].map(singleLine),
   };
 }
+
+export const ATTACHMENTS_NOTE = "Names only. The files were not read.";
+export const describeAttachment = ({ name, size }: Attachment) => singleLine(size ? `${name} (${size})` : name);
 
 const LABELS: Partial<Record<ActivityKind, string>> = {
   // Not "customer comment": agents write these too.

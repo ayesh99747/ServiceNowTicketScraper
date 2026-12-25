@@ -20,6 +20,11 @@ test("never carries a value over to another record, or between unsaved ones", ()
   assert.equal(valueAfter(snapshot("b", { unread: true }), snapshot("a", { value: "New" })), "");
   assert.equal(valueAfter(snapshot("", { unread: true }), snapshot("", { value: "New" })), "");
 });
+test("keeps values of one unsaved record, but not of the next", () => {
+  const draft = (draftKey: string, field: Partial<ExtractedField>) => ({ ...snapshot("", field), draftKey });
+  assert.equal(valueAfter(draft("a", { unread: true }), draft("a", { value: "New" })), "New");
+  assert.equal(valueAfter(draft("b", { unread: true }), draft("a", { value: "New" })), "");
+});
 test("keeps leaving out a password field once it is out of view", () => {
   const previous = { ...snapshot("a", {}), fields: [], withheld: ["state"] };
   assert.deepEqual(fillUnread(snapshot("a", { unread: true }), previous)!.fields, []);

@@ -27,7 +27,7 @@ export function showOutputSettings(next: State): void {
   const prompt = current();
   $<HTMLSelectElement>("format").value = next.settings.format;
   const select = $<HTMLSelectElement>("prompt");
-  select.replaceChildren(new Option("No prompt", ""), ...allPrompts(next.saved).map(({ id, name }) => new Option(name, id)));
+  select.replaceChildren(new Option("No prompt", ""), ...allPrompts(next.saved).map(({ id, name, managed }) => new Option(managed ? `${name} (organisation)` : name, id)));
   select.value = prompt?.id ?? "";
   $("prompt-edit").textContent = prompt ? "Edit" : "New";
   $("copy").textContent = `Copy ${FORMAT_NAMES[next.settings.format]}`;
@@ -35,7 +35,7 @@ export function showOutputSettings(next: State): void {
 
 function showRemove(prompt: Prompt | null): void {
   const button = $("prompt-remove");
-  const changed = !!prompt && state.saved.some(({ id }) => id === prompt.id);
+  const changed = !!prompt && !prompt.managed && state.saved.some(({ id }) => id === prompt.id);
   button.hidden = !changed;
   const verb = prompt && isBuiltIn(prompt.id) ? "Reset to original" : "Delete";
   button.textContent = confirming ? `Confirm: ${verb.toLowerCase()}` : verb;
@@ -48,6 +48,7 @@ function openForm(): void {
   $<HTMLTextAreaElement>("prompt-text").value = prompt?.text ?? "";
   $("prompt-problem").textContent = "";
   $("prompt-save-new").hidden = !prompt;
+  $("prompt-save").hidden = !!prompt?.managed;
   showRemove(prompt);
   $("prompt-form").hidden = false;
   $(prompt ? "prompt-text" : "prompt-name").focus();
@@ -82,7 +83,8 @@ export function setUpOutput(actions: OutputActions): void {
   };
   $("prompt-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    save(current()?.id ?? null);
+    const prompt = current();
+    save(prompt && !prompt.managed ? prompt.id : null);
   });
   $("prompt-save-new").addEventListener("click", () => save(null));
   $("prompt-remove").addEventListener("click", () => {

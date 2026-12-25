@@ -9,6 +9,8 @@ export interface FieldListState {
   pinned: ReadonlySet<string>;
   /** Fields marked sensitive, or null when redaction does not use them. */
   sensitive: ReadonlySet<string> | null;
+  /** Those the organisation marked, which the user cannot unmark. */
+  locked: ReadonlySet<string>;
 }
 export interface FieldListActions {
   select(names: string[], selected: boolean): void;
@@ -40,7 +42,7 @@ function toggleButton(className: string, text: string, label: string, pressed: b
   return button;
 }
 
-function fieldRow(field: ExtractedField, { prefs, pinned, sensitive }: FieldListState): HTMLElement {
+function fieldRow(field: ExtractedField, { prefs, pinned, sensitive, locked }: FieldListState): HTMLElement {
   const { name, label } = field;
   const row = choice(label, isSelected(prefs, name), (on) => actions.select([name], on));
   row.dataset.field = name;
@@ -48,7 +50,10 @@ function fieldRow(field: ExtractedField, { prefs, pinned, sensitive }: FieldList
   const tools = element("span", "", "tools");
   if (sensitive) {
     const marked = sensitive.has(name);
-    tools.append(toggleButton("mark", marked ? "Sensitive" : "Mark sensitive", `${label}: ${marked ? "sensitive" : "mark sensitive"}`, marked, () => actions.toggleSensitive(name)));
+    const mark = toggleButton("mark", marked ? "Sensitive" : "Mark sensitive", `${label}: ${marked ? "sensitive" : "mark sensitive"}`, marked, () => actions.toggleSensitive(name));
+    mark.disabled = locked.has(name);
+    if (mark.disabled) mark.title = "Set by your organisation";
+    tools.append(mark);
   }
   const isPinned = pinned.has(name);
   const pin = toggleButton("pin", isPinned ? "★" : "☆", `Pin ${label}`, isPinned, () => actions.togglePin(name));

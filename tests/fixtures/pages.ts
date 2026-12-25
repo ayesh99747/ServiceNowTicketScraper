@@ -134,6 +134,9 @@ export const requestedItem = form(
   "sc_req_item",
   "Requested Item",
   "RITM0010001",
+  `<ul id="header_attachment_list"><li id="header_attachment_list_label">Manage Attachments (4):</li>${[["error.log", " 12 KB"], ["Screen shot 1.png", ""], ["[URGENT] logs.txt", ""], ["syslog", " 3 MB"]]
+    .map(([name, size], i) => `<li><span><a href="sys_attachment.do?sys_id=${String(i).repeat(32)}">${name}</a><a href="sys_attachment.do?sys_id=${String(i).repeat(32)}&view=true">[view]</a>${size}</span></li>`)
+    .join("")}</ul>` +
   reference("sc_req_item.cat_item", "Item", "Standard Laptop") +
     field(
       "sc_req_item.price",

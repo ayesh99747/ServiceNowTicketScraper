@@ -1,4 +1,5 @@
 import { detect, KINDS, mergeSpans, type Kind, type Span } from "./detect.ts";
+import { listOf, propertiesOf, readPolicy, textsOf } from "./policy.ts";
 import type { ExtractedField, RecordSnapshot } from "./types.ts";
 
 /** Kept for all tables, apart from presets, so that switching preset can never turn it off. */
@@ -87,9 +88,16 @@ export function redactRecord(
   const clean = (text: string): string => {
     if (!text) return text;
     const isKept = ({ start, end, kind }: Span) => kept.has(keyOf(kind, text.slice(start, end)));
-    const spans = detect(text, options);
-    for (const span of mergeSpans(spans)) if (isKept(span)) findingFor(span.kind, text.slice(span.start, span.end));
-    // Leaving in a long match must not leave in an email address or password within it.
+    let spans = detect(text, options);
+    for (;;) {
+      const left = mergeSpans(spans).filter(isKept);
+      if (!left.length) break;
+      for (const { start, end, kind } of left) findingFor(kind, text.slice(start, end));
+      // Leaving in a long match must not leave in an email address or password within it.
+      const inner = spans.filter((span) => !left.some(({ start, end }) => span.start === start && span.end === end));
+      // Matches that only overlap have none that is the whole, so all of them stay in.
+      spans = inner.length < spans.length ? inner : spans.filter((span) => !left.some(({ start, end }) => span.start >= start && span.end <= end));
+    }
     const active = mergeSpans(spans.filter((span) => !isKept(span)));
     let out = "";
     let at = 0;
@@ -135,21 +143,47 @@ export function redactRecord(
       url: clean(record.url),
       fields,
       activity: { ...record.activity, entries },
+      ...(record.attachments && { attachments: record.attachments.map((file) => ({ ...file, name: clean(file.name) })) }),
     },
     findings: [...findings.values()],
   };
 }
 
-const keyOf = (kind: Kind, text: string) => `${kind}:${text.replace(/\s+/g, " ").trim().toLowerCase()}`;
+/** What two mentions of the same value have in common. */
+export const normalized = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
+const keyOf = (kind: Kind, text: string) => `${kind}:${normalized(text)}`;
 
 const SETTINGS_KEY = "redaction";
 const fieldsKey = (table: string) => `sensitive:${table}`;
 
-export async function loadRedaction(table: string): Promise<{ settings: RedactionSettings; sensitiveFields: Set<string> }> {
+/** What the organisation always adds to the user's own settings. */
+export interface RedactionPolicy {
+  patterns: string[];
+  domains: string[];
+  /** On this table. */
+  sensitiveFields: ReadonlySet<string>;
+}
+export const noPolicy = (): RedactionPolicy => ({ patterns: [], domains: [], sensitiveFields: new Set() });
+
+export const withPolicy = (settings: RedactionSettings, policy: RedactionPolicy): RedactionSettings => ({
+  ...settings,
+  patterns: [...new Set([...policy.patterns, ...settings.patterns])],
+  domains: [...new Set([...policy.domains, ...settings.domains])],
+});
+
+export async function loadRedaction(table: string): Promise<{ settings: RedactionSettings; sensitiveFields: Set<string>; policy: RedactionPolicy }> {
   const stored = await chrome.storage.local.get([SETTINGS_KEY, fieldsKey(table)]);
   const saved = stored[SETTINGS_KEY] as Partial<RedactionSettings> | undefined;
-  const defaults = defaultRedaction();
+  const given = propertiesOf(await readPolicy("redaction"));
+  // Only where the user starts from: once they change a redaction setting, theirs counts.
+  const defaults = { ...defaultRedaction(), enabled: given["enabled"] === true };
+  const marked = listOf(given["sensitiveFields"]).map(propertiesOf).filter((entry) => String(entry["table"]).toLowerCase() === table);
   return {
+    policy: {
+      patterns: parsePatterns(textsOf(given["patterns"]).join("\n")),
+      domains: parseDomains(textsOf(given["domains"]).join("\n")),
+      sensitiveFields: new Set(marked.flatMap((entry) => textsOf(entry["fields"]))),
+    },
     settings: { ...defaults, ...saved, kinds: { ...defaults.kinds, ...saved?.kinds } },
     sensitiveFields: new Set(stored[fieldsKey(table)] as string[] | undefined),
   };

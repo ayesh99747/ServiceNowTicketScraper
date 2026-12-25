@@ -1,4 +1,4 @@
-import { composedParent, deepElements, isHidden } from "../../dom.ts";
+import { composedParent, deepElements, inOneScan, isHidden } from "../../dom.ts";
 import { isStandardJournal } from "../journals.ts";
 import { cardOf, findStream, statedTotal, tilesIn } from "./activity.ts";
 import { findRecord } from "./record.ts";
@@ -103,7 +103,7 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
   // Look things up again at each step: the page may rebuild them, or the user may switch records.
   const start = findRecord(doc);
   const current = () => {
-    const record = findRecord(doc);
+    const record = inOneScan(doc, () => findRecord(doc));
     return record && record.table === start?.table && record.sysId === start.sysId ? record : null;
   };
   try {
@@ -111,10 +111,12 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
       const record = current();
       return record?.shells.filter((shell) => !isStandardJournal(shell.getAttribute("name")!) && !isHidden(shell, record.form)) ?? [];
     }, (shell) => isRendered([...deepElements(shell)]));
-    return await pageThrough(() => {
-      const record = current();
-      return record && findStream(record);
-    });
+    return await pageThrough(() =>
+      inOneScan(doc, () => {
+        const record = current();
+        return record && findStream(record);
+      }),
+    );
   } finally {
     for (const [scroller, top] of original) scroller.scrollTop = top;
   }

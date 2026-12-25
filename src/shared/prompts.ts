@@ -1,9 +1,12 @@
 import type { ExportFormat } from "./export.ts";
+import { listOf, propertiesOf, readPolicy } from "./policy.ts";
 
 export interface Prompt {
   id: string;
   name: string;
   text: string;
+  /** Set by the organisation's policy, so it cannot be changed here. */
+  managed?: true;
 }
 
 export const BUILT_IN: readonly Prompt[] = [
@@ -56,19 +59,36 @@ const OUTPUT_KEY = "output";
 /** The user's own prompts, and their versions of the built-in ones under the same id. */
 const PROMPTS_KEY = "prompts";
 
+const MAX_NAME = 40;
+const MAX_TEXT = 20_000;
+
+/** Prompts the organisation provides through Chrome's enterprise policy. */
+async function loadManaged(): Promise<Prompt[]> {
+  const byId = new Map<string, Prompt>();
+  for (const raw of listOf(await readPolicy("prompts"))) {
+    const { name, text } = propertiesOf(raw);
+    if (typeof name !== "string" || typeof text !== "string" || !name.trim() || !text.trim()) continue;
+    const title = name.trim().replace(/\s+/g, " ").slice(0, MAX_NAME);
+    const id = `managed:${title.toLowerCase()}`;
+    byId.set(id, { id, name: title, text: text.trim().slice(0, MAX_TEXT), managed: true });
+  }
+  return [...byId.values()];
+}
+
+/** `saved` holds the user's prompts and the organisation's. */
 export async function loadOutput(): Promise<{ settings: OutputSettings; saved: Prompt[] }> {
   const stored = await chrome.storage.local.get([OUTPUT_KEY, PROMPTS_KEY]);
   const output = stored[OUTPUT_KEY] as Partial<OutputSettings> | undefined;
   return {
     settings: { format: FORMATS.find((format) => format === output?.format) ?? "markdown", promptId: output?.promptId ?? null },
-    saved: (stored[PROMPTS_KEY] as Prompt[] | undefined) ?? [],
+    saved: [...(await loadManaged()), ...((stored[PROMPTS_KEY] as Prompt[] | undefined) ?? [])],
   };
 }
 export const saveOutput = (settings: OutputSettings) => chrome.storage.local.set({ [OUTPUT_KEY]: settings });
-export const savePrompts = (saved: Prompt[]) => chrome.storage.local.set({ [PROMPTS_KEY]: saved });
+export const savePrompts = (saved: Prompt[]) => chrome.storage.local.set({ [PROMPTS_KEY]: saved.filter(({ managed }) => !managed) });
 
-/** Built-in prompts, in the user's version if there is one, then the user's own by name. */
+/** Built-in prompts, in the user's version if there is one, then the organisation's, then the user's own by name. */
 export function allPrompts(saved: Prompt[]): Prompt[] {
-  const own = saved.filter(({ id }) => !isBuiltIn(id)).toSorted((a, b) => a.name.localeCompare(b.name));
+  const own = saved.filter(({ id }) => !isBuiltIn(id)).toSorted((a, b) => Number(!!b.managed) - Number(!!a.managed) || a.name.localeCompare(b.name));
   return [...BUILT_IN.map((prompt) => saved.find(({ id }) => id === prompt.id) ?? prompt), ...own];
 }

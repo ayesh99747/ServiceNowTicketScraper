@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { buildExport } from "../../src/shared/export.ts";
 import { renderMarkdown } from "../../src/shared/markdown.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
+import { findingsIn } from "../../src/popup/redaction-panel.ts";
 import { defaultRedaction, parseDomains, parsePatterns, redactRecord } from "../../src/shared/redact.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 
@@ -44,10 +45,22 @@ test("goes by a field's name when the value alone says nothing", () => {
 test("leaves in what the user kept, but not what is inside it", () => {
   const text = "http://wiki.corp/?u=a@b.com";
   const first = run(record([field("description", text)]));
-  assert.equal(first.record.fields[0]!.value, "[INTERNAL_URL_1]");
+  assert.equal(first.record.fields[0]!.value, "[EMAIL_1]");
   const second = run(record([field("description", text)]), [], [first.findings[0]!.key]);
-  assert.equal(second.record.fields[0]!.value, "http://wiki.corp/?u=[EMAIL_1]");
+  assert.equal(second.record.fields[0]!.value, "http://wiki.corp/?u=[EMAIL_2]");
   assert.deepEqual(second.findings.filter(({ text: found }) => text.includes(found)).map(({ kept }) => kept), [true, false]);
+});
+test("leaves in overlapping matches that the user kept as one", () => {
+  // The marked value ends inside the address, so neither match holds the other.
+  const r = record([field("description", "Ask Abel Tuter-x@b.com"), field("caller_id", "Ask Abel Tuter")]);
+  const found = run(r, ["caller_id"]).findings.find(({ text }) => text === "Ask Abel Tuter-x@b.com")!;
+  assert.equal(found.kind, "sensitive");
+  assert.equal(run(r, ["caller_id"], [found.key]).record.fields[0]!.value, "Ask Abel Tuter-x@b.com");
+});
+test("checks attachment names", () => {
+  const { record: out } = run({ ...record([]), attachments: [{ name: "a@b.com.log", size: "" }, { name: "error.log", size: "2 KB" }] });
+  assert.equal(out.attachments![0]!.name.includes("a@b.com"), false);
+  assert.equal(out.attachments![1]!.name, "error.log");
 });
 test("still checks inside a sensitive field that was left in", () => {
   const r = record([field("description", "Abel Tuter uses password: hunter2")]);
@@ -71,4 +84,15 @@ test("keeps ticket numbers, dates and table names", () => {
 test("reads formats and domains as typed", () => {
   assert.deepEqual(parsePatterns("EMP-####\n C@@## ,x"), ["EMP-####", "C@@##"]);
   assert.deepEqual(parseDomains("https://Wiki.Acme.com/home\n*.acme.net\nnot a domain"), ["wiki.acme.com", "acme.net"]);
+});
+test("lists a value left in only while the export has it, however the format escapes it", () => {
+  const text = "https://wiki.corp/_a_*b*c";
+  const r = record([field("description", text), field("other", "x")]);
+  const { record: out, findings } = run(r, [], [run(r).findings[0]!.key]);
+  const listed = (prefs: ReturnType<typeof defaultPreferences>) => {
+    const doc = buildExport(out, prefs, { now: new Date(0), boundary: "x", redacted: 0 });
+    return findingsIn(renderMarkdown(doc), doc, findings).map(({ finding }) => finding.text);
+  };
+  assert.deepEqual(listed(defaultPreferences()), [text]);
+  assert.deepEqual(listed({ ...defaultPreferences(), exceptions: { description: false } }), []);
 });

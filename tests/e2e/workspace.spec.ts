@@ -6,7 +6,8 @@ import { dropdown, input, longIncident, overview, OVERVIEW_PATH, sidePanel, vari
 let bundle = "";
 test.beforeAll(async () => {
   const options = { bundle: true, write: false, format: "iife", globalName: "Extraction" } as const;
-  bundle = (await build({ entryPoints: ["src/content/adapters/registry.ts"], ...options })).outputFiles[0]!.text;
+  const contents = 'export * from "./src/content/adapters/registry.ts"; export { inOneScan } from "./src/content/dom.ts";';
+  bundle = (await build({ stdin: { contents, resolveDir: "." }, ...options })).outputFiles[0]!.text;
 });
 
 async function open(page: Page, content: WorkspacePage, path = WORKSPACE_PATH) {
@@ -161,4 +162,54 @@ test("goes by the tabs above the form, whatever the form is called", async ({ pa
   expect(valuesOf(record)).toEqual({ Number: "CUST1" });
   expect(record!.partial).toBeUndefined();
   expect(await page.evaluate("Extraction.unopenedFormTab(document)")).toBeNull();
+});
+
+test("knows the Details tab by its name in any language", async ({ page }) => {
+  await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: overview("Einzelheiten", "", "details") }));
+  await page.goto(`https://instance.test${OVERVIEW_PATH}`);
+  await page.addScriptTag({ content: `${bundle}; window.Extraction = Extraction;` });
+  expect(await extract(page)).toBeNull();
+  expect(await page.evaluate("Extraction.unopenedFormTab(document).textContent")).toBe("Einzelheiten");
+});
+
+test("does not repeat a dropdown's text, and keeps an amount next to its currency", async ({ page }) => {
+  const both = (name: string, shown: string, value: string) => ({ name, html: `<label>${name}</label><button aria-haspopup="listbox">${shown}</button><input value="${value}">` });
+  await open(page, small([both("state", "In Progress", "In Progress"), both("cost", "USD", "12.50")]));
+  expect(valuesOf(await extract(page))).toEqual({ state: "In Progress", cost: "USD 12.50" });
+});
+
+test("notices a shortened post and the stated total in another language", async ({ page }) => {
+  const tile = (extra: string, day: number) => ({ label: "Work notes", time: `2026-01-0${day} 08:00:00`, body: "x", extra });
+  await open(page, { ...small(), tiles: [tile('<button aria-expanded="false">Mehr anzeigen</button>', 2), tile('<button aria-expanded="false" aria-haspopup="menu">Aktionen</button>', 1)] });
+  await page.evaluate(`{
+    const find = (root) => [...root.querySelectorAll("*")].flatMap((el) => [el, ...(el.shadowRoot ? find(el.shadowRoot) : [])]);
+    const total = find(document).filter((el) => /total activities/.test(el.textContent) && !el.children.length && el.tagName === "SPAN").at(-1);
+    total.className = "activity-count";
+    total.textContent = "Insgesamt 7 Aktivitäten";
+  }`);
+  const { activity } = (await extract(page))!;
+  expect(activity.entries.map((entry) => !!entry.shortened)).toEqual([false, true]);
+  expect(activity.warnings[0]).toMatch(/^2 of 7 activity entries loaded/);
+});
+
+test("tells unsaved records apart", async ({ page }) => {
+  const key = async () => (await extract(page))!.draftKey;
+  await open(page, small(), "/now/sow/record/problem/-1_uid_1");
+  const first = await key();
+  expect(first).toBeTruthy();
+  expect(await key()).toBe(first);
+  await page.evaluate(`history.replaceState(null, "", "/now/sow/record/problem/-1_uid_2")`);
+  expect(await key()).not.toBe(first);
+});
+
+test("walks the page once per look", async ({ page }) => {
+  await open(page, longIncident);
+  const walks = await page.evaluate(`(() => {
+    let count = 0;
+    const original = document.querySelectorAll;
+    document.querySelectorAll = function (selector) { if (selector === "*") count++; return original.call(this, selector); };
+    Extraction.inOneScan(document, () => { Extraction.extractRecord(document); Extraction.unopenedFormTab(document); });
+    return count;
+  })()`);
+  expect(walks).toBe(1);
 });

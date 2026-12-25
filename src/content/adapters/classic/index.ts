@@ -1,5 +1,6 @@
 import type { RecordSnapshot } from "../../../shared/types.ts";
 import type { ExtractionAdapter } from "../adapter.ts";
+import { readAttachments } from "../attachments.ts";
 import { extractActivity } from "./activity.ts";
 import { extractFields } from "./fields.ts";
 import { findRecord } from "./record.ts";
@@ -25,6 +26,7 @@ export const classicAdapter: ExtractionAdapter = {
       url: record.url,
       fields,
       activity: extractActivity(record, createdOn),
+      attachments: readAttachments(doc.querySelectorAll("#header_attachment_list a")),
       warnings,
     };
   },

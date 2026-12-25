@@ -1,4 +1,4 @@
-import { beginMarker, describeExport, endMarker, entryHeading, type ExportDocument, isLong, singleLine, UNTRUSTED_NOTICE } from "./export.ts";
+import { ATTACHMENTS_NOTE, beginMarker, describeAttachment, describeExport, endMarker, entryHeading, type ExportDocument, isLong, singleLine, UNTRUSTED_NOTICE } from "./export.ts";
 import type { ActivityEntry, ExtractedField } from "./types.ts";
 
 /** Indenting sets record text apart from headings, and leaves the text itself untouched. */
@@ -31,6 +31,7 @@ export function renderText(doc: ExportDocument, prompt = ""): string {
     `UNTRUSTED CONTENT\n${UNTRUSTED_NOTICE}`,
     beginMarker(doc),
     ...renderFields(doc.fields),
+    ...(doc.attachments.length ? [["ATTACHMENTS", ATTACHMENTS_NOTE, ...doc.attachments.map((file) => `- ${describeAttachment(file)}`)].join("\n")] : []),
     ...activity,
     endMarker(doc),
     ...(doc.warnings.length ? [["EXPORT WARNINGS", ...doc.warnings.map((warning) => `- ${warning}`)].join("\n")] : []),

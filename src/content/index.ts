@@ -1,7 +1,7 @@
 import { PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
 import { emptyPageHint, extractRecord, loadRest, unopenedFormTab } from "./adapters/registry.ts";
-import { deepElements, shadowOf } from "./dom.ts";
+import { allShadowRoots, inOneScan } from "./dom.ts";
 import { fillUnread } from "./merge.ts";
 import { describeStructure } from "./structure.ts";
 
@@ -42,10 +42,12 @@ function serve(port: chrome.runtime.Port): () => void {
   };
 
   const send = () => {
-    timer = undefined;
+    clearTimeout(timer);
     pendingSince = 0;
-    observeNewRoots();
-    const next = report();
+    const next = inOneScan(document, () => {
+      observeNewRoots();
+      return report();
+    });
     const serialized = JSON.stringify(next);
     if (serialized === last) return;
     last = serialized;
@@ -53,6 +55,7 @@ function serve(port: chrome.runtime.Port): () => void {
   };
   // Wait for the page to settle, but not forever: some pages never stop changing.
   const schedule = () => {
+    if (loading) return; // It reports after each step itself.
     pendingSince ||= Date.now();
     clearTimeout(timer);
     timer = setTimeout(send, Math.max(0, Math.min(SETTLE_MS, pendingSince + MAX_WAIT_MS - Date.now())));
@@ -74,10 +77,7 @@ function serve(port: chrome.runtime.Port): () => void {
   // Changes inside a shadow root are not reported to observers outside it.
   const observeNewRoots = () => {
     observe(document);
-    for (const el of deepElements(document)) {
-      const shadow = shadowOf(el);
-      if (shadow) observe(shadow);
-    }
+    for (const root of allShadowRoots(document)) observe(root);
   };
 
   port.onMessage.addListener(async (message: LoadRestRequest) => {

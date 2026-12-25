@@ -30,21 +30,73 @@ export function shadowOf(el: Element): ShadowRoot | null {
   return globalThis.chrome?.dom?.openOrClosedShadowRoot(el as HTMLElement) ?? null;
 }
 
+/** What one look at a page found. Valid only while nothing changes the page, so never across an `await`. */
+interface Scan {
+  doc: Document;
+  /** In document order. */
+  elements: Element[];
+  roots: ShadowRoot[];
+  undisplayed: Map<Element, boolean>;
+  results: Map<unknown, unknown>;
+}
+let scan: Scan | null = null;
+
+function scanOf(doc: Document): Scan {
+  if (scan?.doc === doc) return scan;
+  const roots: ShadowRoot[] = [];
+  return { doc, elements: [...deepElements(doc, (root) => roots.push(root))], roots, undisplayed: new Map(), results: new Map() };
+}
+
+/** Walks the page once for everything `look` does. It must finish at once and only read. */
+export function inOneScan<T>(doc: Document, look: () => T): T {
+  const outer = scan;
+  scan = scanOf(doc);
+  try {
+    return look();
+  } finally {
+    scan = outer;
+  }
+}
+
+/** Every element in the page, including those inside shadow roots. */
+export const allElements = (doc: Document): readonly Element[] => scanOf(doc).elements;
+export const allShadowRoots = (doc: Document): readonly ShadowRoot[] => scanOf(doc).roots;
+
+/** The result of `find`, worked out once per scan. */
+export function oncePerScan<T>(doc: Document, find: (doc: Document) => T): T {
+  if (scan?.doc !== doc) return find(doc);
+  if (!scan.results.has(find)) scan.results.set(find, find(doc));
+  return scan.results.get(find) as T;
+}
+
 /** Every element below `root`, including those inside shadow roots, which selectors cannot reach. */
-export function* deepElements(root: Document | ShadowRoot | Element): Generator<Element> {
+export function* deepElements(root: Document | ShadowRoot | Element, onShadow?: (root: ShadowRoot) => void): Generator<Element> {
   const own = root.nodeType === Node.ELEMENT_NODE ? shadowOf(root as Element) : null;
-  if (own) yield* deepElements(own);
+  if (own) {
+    onShadow?.(own);
+    yield* deepElements(own, onShadow);
+  }
   for (const el of root.querySelectorAll("*")) {
     yield el;
     const shadow = shadowOf(el);
-    if (shadow) yield* deepElements(shadow);
+    if (!shadow) continue;
+    onShadow?.(shadow);
+    yield* deepElements(shadow, onShadow);
   }
+}
+
+function isUndisplayed(el: Element): boolean {
+  const known = scan?.undisplayed.get(el);
+  if (known !== undefined) return known;
+  const result = styleOf(el)?.display === "none";
+  scan?.undisplayed.set(el, result);
+  return result;
 }
 
 /** True if `el`, or an ancestor below `boundary`, is not displayed. The boundary itself is not checked. */
 export function isHidden(el: Element, boundary: Element | null = null): boolean {
   for (let node: Element | null = el; node && node !== boundary; node = composedParent(node)) {
-    if (styleOf(node)?.display === "none") return true;
+    if (isUndisplayed(node)) return true;
   }
   // Visibility is inherited, so it only counts if the boundary is not already hidden itself.
   const hides = (node: Element) => styleOf(node)?.visibility === "hidden";

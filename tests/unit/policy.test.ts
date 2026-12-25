@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { allPrompts, loadOutput, savePrompts } from "../../src/shared/prompts.ts";
+import { loadRedaction, withPolicy } from "../../src/shared/redact.ts";
+
+const original = globalThis.chrome;
+afterEach(() => void (globalThis.chrome = original));
+function stub(policy: Record<string, unknown> | null, local: Record<string, unknown> = {}) {
+  const managed = { get: async () => (policy ? policy : Promise.reject(new Error("No policy"))) };
+  globalThis.chrome = { storage: { managed, local: { get: async () => local, set: async (items: object) => void Object.assign(local, items) } } } as unknown as typeof chrome;
+  return local;
+}
+const redaction = { enabled: true, patterns: ["EMP-####", "x"], domains: ["https://Corp.Example/"], sensitiveFields: [{ table: "Incident", fields: ["caller_id", 3] }, { table: "problem", fields: ["other"] }, null] };
+
+test("adds the organisation's redaction to the user's, for this table only", async () => {
+  stub({ redaction }, { redaction: { patterns: ["C-##"], domains: [] } });
+  const { settings, sensitiveFields, policy } = await loadRedaction("incident");
+  assert.deepEqual([...policy.sensitiveFields], ["caller_id"]);
+  assert.deepEqual([settings.patterns, [...sensitiveFields]], [["C-##"], []]);
+  const both = withPolicy(settings, policy);
+  assert.deepEqual([both.patterns, both.domains], [["EMP-####", "C-##"], ["corp.example"]]);
+});
+test("starts redaction as the organisation says, until the user decides", async () => {
+  stub({ redaction });
+  assert.equal((await loadRedaction("incident")).settings.enabled, true);
+  stub({ redaction }, { redaction: { enabled: false } });
+  assert.equal((await loadRedaction("incident")).settings.enabled, false);
+  stub(null);
+  assert.equal((await loadRedaction("incident")).settings.enabled, false);
+});
+test("copes with a policy of the wrong shape", async () => {
+  for (const wrong of [null, "x", 1, [], { patterns: "x", domains: [1], sensitiveFields: {} }]) {
+    stub({ redaction: wrong, prompts: wrong });
+    const { policy } = await loadRedaction("incident");
+    assert.deepEqual([policy.patterns, policy.domains, policy.sensitiveFields.size], [[], [], 0]);
+    assert.deepEqual((await loadOutput()).saved, []);
+  }
+});
+test("offers the organisation's prompts, and never saves them as the user's", async () => {
+  const own = { id: "1", name: "Mine", text: "x" };
+  const local = stub({ prompts: [{ name: "RCA", text: "Find the cause" }, { name: "No text" }] }, { prompts: [own] });
+  const { saved } = await loadOutput();
+  assert.deepEqual(allPrompts(saved).slice(-2).map(({ name, managed }) => [name, managed]), [["RCA", true], ["Mine", undefined]]);
+  await savePrompts(saved);
+  assert.deepEqual(local["prompts"], [own]);
+});

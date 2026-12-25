@@ -32,6 +32,8 @@ async function switchTab(tabId: number, frameId: number): Promise<void> {
 export interface PageWatch {
   /** Looks again from the start, for when access to the page may have changed. */
   rescan(): void;
+  /** Whether it is about to look again by itself, because no record was found or a frame has gone. */
+  isWaiting(): boolean;
   stop(): void;
 }
 
@@ -48,8 +50,12 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
   let round = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
 
-  const disconnect = () => {
+  const stopWaiting = () => {
     clearTimeout(retry);
+    retry = undefined;
+  };
+  const disconnect = () => {
+    stopWaiting();
     for (const port of ports) port.disconnect();
     ports = [];
   };
@@ -94,7 +100,7 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
       port.onMessage.addListener((report: FrameReport) => {
         if (current !== round) return;
         reports.set(frameId, report);
-        if (bestReport(reports.values())) clearTimeout(retry);
+        if (bestReport(reports.values())) stopWaiting();
         emit();
       });
       port.onDisconnect.addListener(() => {
@@ -112,6 +118,7 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
   void scan();
   return {
     rescan: () => void scan(),
+    isWaiting: () => retry !== undefined,
     stop() {
       round++;
       disconnect();

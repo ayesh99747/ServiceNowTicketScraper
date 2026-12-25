@@ -162,11 +162,11 @@ export const OVERVIEW_PATH = `/now/sow/record/incident/${"b".repeat(32)}`;
  * A record opened on its Overview tab, which shows a few fields of its own. As on real pages, the
  * form does not exist until Details is first opened, and another record's tabs are there, hidden.
  */
-export function overview(detailsLabel = "Details", summaryTag = ""): string {
+export function overview(detailsLabel = "Details", summaryTag = "", detailsName = ""): string {
   const field = (name: string, title: string, value: string) =>
     shadow("sn-record-input-connected", `name="${name}"`, `${label(title)}<input value="${value}">`);
   const tabs = (selected: string) =>
-    shadow("now-tabs", "", `<div role="tablist">${["Overview", detailsLabel, "Related records"].map((text) => `<button role="tab" class="now-tab" ${text === selected ? 'aria-selected="true"' : ""}><span class="now-tab-label">${text}</span></button>`).join("")}</div>`);
+    shadow("now-tabs", "", `<div role="tablist">${["Overview", detailsLabel, "Related records"].map((text) => `<button role="tab" class="now-tab" ${text === detailsLabel && detailsName ? `data-itemid="${detailsName}"` : ""} ${text === selected ? 'aria-selected="true"' : ""}><span class="now-tab-label">${text}</span></button>`).join("")}</div>`);
   const form = shadow("now-record-form-section-column-layout", "", `${field("number", "Number", "INC0009009")}${field("state", "State", "New")}`);
   return `<!doctype html><html><body>
     <div style="display:none">${tabs("Overview")}</div>

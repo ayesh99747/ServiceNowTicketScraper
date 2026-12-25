@@ -39,8 +39,8 @@ const readDropdown: ValueReader = (_shell, parts) => {
   const trigger = parts.find((el) => el.matches(".now-select-trigger, button[aria-haspopup='listbox'], button[role='combobox']"));
   if (!native && !trigger) return null;
   const text = singleLine(native ? native.selectedOptions[0]?.textContent : readText(trigger!));
-  const rest = readInputs(_shell, parts); // A currency amount next to its currency.
-  return [isPlaceholder(text) ? "" : text, rest].filter(Boolean).join(" ");
+  const rest = readInputs(_shell, parts); // A currency amount next to its currency, or the same text again.
+  return [isPlaceholder(text) ? "" : text, rest !== text && rest].filter(Boolean).join(" ");
 };
 
 const readInputs: ValueReader = (shell, parts) => {

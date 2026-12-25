@@ -1,5 +1,5 @@
 import type { ActivityEntry, ActivityHistory, ActivityKind } from "../../../shared/types.ts";
-import { deepElements, frameBody, isHidden, readText, singleLine } from "../../dom.ts";
+import { allElements, deepElements, frameBody, isHidden, readText, singleLine } from "../../dom.ts";
 import { JournalLabels } from "../journals.ts";
 import { buildHistory } from "./history.ts";
 import { identityOf, isOnScreen, tagOf, type WorkspaceRecord } from "./record.ts";
@@ -9,7 +9,7 @@ const TILE_KINDS: Record<string, ActivityKind> = { "email-tile": "email", "audit
 
 /** The stream on screen, unless it says it belongs to a different record. */
 export function findStream({ doc, sysId }: WorkspaceRecord): Element | null {
-  for (const el of deepElements(doc)) {
+  for (const el of allElements(doc)) {
     if (tagOf(el) !== "now-activity-stream-connected" || !isOnScreen(el)) continue;
     const owner = identityOf(el)?.sysId;
     if (!owner || !sysId || owner === sysId) return el;
@@ -31,7 +31,7 @@ export function cardOf(tile: Element): Element | null {
 /** The compose box has a tab for each journal field, giving its name and translated label together. */
 function journalLabels({ doc }: WorkspaceRecord): JournalLabels {
   const labels = new JournalLabels();
-  for (const el of deepElements(doc)) {
+  for (const el of allElements(doc)) {
     if (tagOf(el) !== "now-activity-stream-compose-connected" || !isOnScreen(el)) continue;
     for (const part of deepElements(el)) {
       const field = part.getAttribute("data-itemid");
@@ -49,6 +49,11 @@ function readTimestamp(card: Element): string {
   return singleLine(time?.getAttribute("title") || time?.closest("[title]")?.getAttribute("title") || time?.getAttribute("datetime")) || shown;
 }
 
+/** A button that shows the rest of a post. Menus and the card's own actions can be collapsed too. */
+const isExpander = (button: Element) =>
+  /^(show|read|view) more$/i.test(singleLine(button.textContent)) ||
+  (button.getAttribute("aria-expanded") === "false" && !button.hasAttribute("aria-haspopup") && !button.closest("header, footer, .sn-as-card-header, [class*='card-actions']"));
+
 function readCard(tile: Element, card: Element, labels: JournalLabels): ActivityEntry {
   const meta = card.querySelector(".sn-as-card-header-bottom .meta");
   const label = meta ? singleLine(readText(meta, (el) => el.tagName === "TIME")).replace(/^[•·|\s]+|[•·|\s]+$/g, "") : "";
@@ -60,7 +65,7 @@ function readCard(tile: Element, card: Element, labels: JournalLabels): Activity
     ...[...deepElements(body)].filter((el) => el.tagName === "IFRAME").map((el) => frameBody(el)).map((b) => (b ? readText(b) : "")),
   ].filter(Boolean).join("\n\n");
 
-  const shortened = [...deepElements(card)].some((el) => el.tagName === "BUTTON" && /^(show|read|view) more$/i.test(singleLine(el.textContent)));
+  const shortened = [...deepElements(card)].some((el) => el.tagName === "BUTTON" && isExpander(el));
   return {
     kind: TILE_KINDS[tagOf(tile)] ?? labels.kindOf(label) ?? "other",
     label: label || "Activity",
@@ -84,7 +89,10 @@ function isWindowed(tiles: Element[]): boolean {
 /** The number of entries the stream says it has, or 0 if it does not say. */
 export function statedTotal(stream: Element): number {
   for (const el of deepElements(stream)) {
-    const count = !el.children.length && /^(\d+) total activit(?:y|ies)\.?$/i.exec(singleLine(el.textContent))?.[1];
+    if (el.children.length) continue;
+    const text = singleLine(el.textContent);
+    // In other languages, go by the only number in something that is named as the total.
+    const count = /^(\d+) total activit(?:y|ies)\.?$/i.exec(text)?.[1] ?? (/total-(?:count|activit)|activit(?:y|ies)-(?:count|total)/i.test(el.className) ? /^\D*(\d+)\D*$/.exec(text)?.[1] : undefined);
     if (count) return Number(count);
   }
   return 0;

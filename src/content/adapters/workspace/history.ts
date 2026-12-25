@@ -74,6 +74,6 @@ export function keepEntries(next: ActivityHistory, previous: ActivityHistory, cr
   });
   addDropped(previous.entries.length);
 
-  const listing = { ...next.listing, stated: Math.max(next.listing.stated, previous.listing.stated), reachedEnd: !!previous.listing.reachedEnd };
+  const listing = { ...next.listing, stated: Math.max(next.listing.stated, previous.listing.stated), reachedEnd: !!(next.listing.reachedEnd || previous.listing.reachedEnd) };
   return buildHistory(merged.toReversed(), listing, next.loading, createdOn);
 }

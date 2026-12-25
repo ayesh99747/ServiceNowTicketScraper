@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "properties": {
+    "presets": {
+      "title": "Presets offered to every user",
+      "description": "Each names a table and the fields to select. Users can pick them and save copies, but not change them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "table": { "type": "string", "description": "Table name, such as incident" },
+          "name": { "type": "string", "description": "Up to 40 characters" },
+          "fields": { "type": "array", "items": { "type": "string" }, "description": "Column names. Leave out to select every field" },
+          "activity": {
+            "type": "object",
+            "description": "Types of activity. Those left out are included",
+            "properties": {
+              "comment": { "type": "boolean" },
+              "work_note": { "type": "boolean" },
+              "field_change": { "type": "boolean" },
+              "email": { "type": "boolean" },
+              "other": { "type": "boolean" }
+            }
+          },
+          "includeEmpty": { "type": "boolean" },
+          "includeLink": { "type": "boolean" },
+          "privacy": { "type": "boolean" },
+          "attachments": { "type": "boolean" }
+        }
+      }
+    },
+    "prompts": {
+      "title": "Prompts offered to every user",
+      "description": "Users can pick them and save copies, but not change them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Up to 40 characters" },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "redaction": {
+      "title": "Redaction",
+      "description": "Formats, domains and fields are added to each user's own, and users cannot remove them. They can still turn redaction off, or leave in a value they review.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "Whether redaction starts out on, until the user changes a redaction setting" },
+        "patterns": { "type": "array", "items": { "type": "string" }, "description": "ID formats of at least 3 characters, where # is a digit and @ a letter, such as EMP-####" },
+        "domains": { "type": "array", "items": { "type": "string" }, "description": "Internal domains, which include their subdomains" },
+        "sensitiveFields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "table": { "type": "string" },
+              "fields": { "type": "array", "items": { "type": "string" }, "description": "Column names" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -39,3 +39,9 @@ test("still says how many are missing", () => {
   assert.equal(merged.unread, 3);
   assert.match(merged.warnings[0]!, /^2 of 5 activity entries loaded/);
 });
+test("remembers that the end was reached, whichever look says so", () => {
+  const plain = history([entry(1, "a")]);
+  const ended = { ...plain, listing: { ...plain.listing!, reachedEnd: true } };
+  for (const merged of [keepEntries(ended, plain, ""), keepEntries(plain, ended, "")]) assert.equal(merged.listing!.reachedEnd, true);
+  assert.equal(keepEntries(plain, plain, "").listing!.reachedEnd, false);
+});

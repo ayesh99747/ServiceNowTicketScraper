@@ -1,5 +1,5 @@
 import { splitCode } from "./code-blocks.ts";
-import { beginMarker, describeExport, endMarker, entryHeading, type ExportDocument, isLong, singleLine, UNTRUSTED_NOTICE } from "./export.ts";
+import { ATTACHMENTS_NOTE, beginMarker, describeAttachment, describeExport, endMarker, entryHeading, type ExportDocument, isLong, singleLine, UNTRUSTED_NOTICE } from "./export.ts";
 import type { ActivityEntry, ExtractedField } from "./types.ts";
 
 const URL_TEXT = /(https?:\/\/[^\s<>()[\]`*]+)/;
@@ -71,6 +71,7 @@ export function renderMarkdown(doc: ExportDocument, prompt = ""): string {
     `**Untrusted content:** ${UNTRUSTED_NOTICE}`,
     beginMarker(doc),
     ...renderFields(doc.fields),
+    ...(doc.attachments.length ? ["## Attachments", ATTACHMENTS_NOTE, doc.attachments.map((file) => `- ${inline(describeAttachment(file))}`).join("\n")] : []),
     ...activity,
     endMarker(doc),
     ...(doc.warnings.length ? ["## Export warnings", doc.warnings.map((warning) => `- ${escapeInline(warning)}`).join("\n")] : []),

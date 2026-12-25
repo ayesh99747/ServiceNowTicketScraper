@@ -1,14 +1,27 @@
 import type { RecordSnapshot } from "../../../shared/types.ts";
-import { deepElements, readText, singleLine } from "../../dom.ts";
+import { allElements, deepElements, readText, singleLine } from "../../dom.ts";
 import type { ExtractionAdapter } from "../adapter.ts";
+import { readAttachments } from "../attachments.ts";
 import { humanize } from "../humanize.ts";
 import { extractActivity } from "./activity.ts";
 import { extractFields } from "./fields.ts";
 import { loadRest } from "./load-rest.ts";
-import { findRecord, isOnScreen, tagOf } from "./record.ts";
+import { findRecord, isOnScreen, tagOf, type WorkspaceRecord } from "./record.ts";
+
+const formIds = new WeakMap<Element, number>();
+let formCount = 0;
+
+/**
+ * Two unsaved records on one table can look the same to the page's address, and must never share
+ * values. So this goes by the form itself as well. A form the page rebuilds counts as another.
+ */
+function draftKeyOf({ form, table, rawId }: WorkspaceRecord): string {
+  if (!formIds.has(form)) formIds.set(form, ++formCount);
+  return `draft ${table} ${rawId} ${formIds.get(form)}`;
+}
 
 function pageHeading(doc: Document): string {
-  for (const el of deepElements(doc)) {
+  for (const el of allElements(doc)) {
     if (tagOf(el) !== "now-record-common-header" || !isOnScreen(el)) continue;
     const heading = [...deepElements(el)].find((part) => part.matches("h1, h2, [role='heading']"));
     if (heading) return singleLine(readText(heading));
@@ -41,9 +54,11 @@ export const workspaceAdapter: ExtractionAdapter = {
       tableLabel: humanize(table),
       displayValue: valueOf("number") || pageHeading(doc),
       url: sysId && !isNew ? `${doc.location.origin}/${table}.do?sys_id=${sysId}` : "",
+      ...(isNew && { draftKey: draftKeyOf(record) }),
       fields,
       withheld,
       activity: extractActivity(record, valueOf("sys_created_on")),
+      attachments: readAttachments(allElements(doc).filter((el) => el.tagName === "A" && isOnScreen(el))),
       ...(record.formTab && { partial: true }),
       ...((record.formTab || !record.isFamiliar || collapsed.length) && { incomplete: true }),
       warnings,

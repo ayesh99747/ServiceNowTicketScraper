@@ -1,4 +1,4 @@
-import { composedParent, deepElements, isHidden } from "../../dom.ts";
+import { allElements, composedParent, deepElements, isHidden, oncePerScan } from "../../dom.ts";
 import { detailsTabFor, type FormTab, onlyDetailsTab } from "./tabs.ts";
 
 /**
@@ -29,6 +29,8 @@ export interface WorkspaceRecord {
   table: string;
   sysId: string;
   isNew: boolean;
+  /** As the page gives it. An unsaved record has a stand-in, such as `-1` or `-1_uid_1`. */
+  rawId: string;
   /** False if the form was only recognised by its fields. */
   isFamiliar: boolean;
   /** Set when the form is on some other tab than Details, so may be only a summary. */
@@ -70,7 +72,7 @@ function formAround(shell: Element): Element | null {
 function formsIn(doc: Document): Map<Element, Element[]> {
   const forms = new Map<Element, Element[]>();
   const shells = new Set<Element>();
-  for (const el of deepElements(doc)) {
+  for (const el of allElements(doc)) {
     if (!isShell(el)) continue;
     // A field's own controls can carry the same name. Only the outermost counts.
     let outer = composedParent(el);
@@ -107,7 +109,9 @@ function identityFromUrl(doc: Document): { table: string; sysId: string } | null
   return last ? { table: last[1]!, sysId: last[2]! } : null;
 }
 
-function locate(doc: Document): WorkspaceRecord | null {
+const locate = (doc: Document) => oncePerScan(doc, locateNow);
+
+function locateNow(doc: Document): WorkspaceRecord | null {
   const fromUrl = identityFromUrl(doc);
   const forms = [...formsIn(doc)]
     .map(([form, shells]) => ({ form, shells, shown: shells.filter((shell) => !isHidden(shell)).length, identity: identityOf(form) ?? fromUrl }))
@@ -125,6 +129,7 @@ function locate(doc: Document): WorkspaceRecord | null {
     table,
     sysId: SYS_ID.test(sysId) ? sysId : "",
     isNew: sysId.startsWith("-1"),
+    rawId: sysId,
     isFamiliar: !!isKnown(best),
     formTab: detailsTabFor(doc, best.form, best.shells.filter((shell) => !isHidden(shell))),
     // Fields outside any form are grouped under the page itself, which is not another form.

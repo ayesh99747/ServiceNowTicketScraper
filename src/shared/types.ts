@@ -63,6 +63,13 @@ export interface ActivityHistory {
   listing?: ActivityListing;
 }
 
+/** What the page says about an attached file. The file itself is never opened. */
+export interface Attachment {
+  name: string;
+  /** As displayed, such as "12 KB". Empty if the page does not say. */
+  size: string;
+}
+
 export interface RecordSnapshot {
   adapterId: string;
   table: string;
@@ -71,10 +78,14 @@ export interface RecordSnapshot {
   displayValue: string;
   /** Link to the record, or empty for a record that has not been saved. */
   url: string;
+  /** Tells an unsaved record apart from any other, for interfaces that drop fields when scrolled away. */
+  draftKey?: string;
   fields: ExtractedField[];
   /** Names of password fields, which are never read. Set by interfaces that drop fields when scrolled away. */
   withheld?: string[];
   activity: ActivityHistory;
+  /** Those the page lists. None listed does not mean the record has none. */
+  attachments?: Attachment[];
   /** The open tab may show only a summary, and the full form is on another. */
   partial?: boolean;
   /** Some of the form's fields may be missing, for a reason given in the warnings. */
