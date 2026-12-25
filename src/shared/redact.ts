@@ -1,5 +1,5 @@
 import { loadSetting, type Place, saveSetting } from "./instances.ts";
-import { detect, KINDS, mergeSpans, type Kind, type Span } from "./detect.ts";
+import { type DetectOptions, detector, KINDS, mergeSpans, type Kind, type Span } from "./detect.ts";
 import { listOf, propertiesOf, readPolicy, textsOf } from "./policy.ts";
 import type { ExtractedField, RecordSnapshot } from "./types.ts";
 
@@ -37,6 +37,25 @@ const TOKEN: Record<Kind, string> = {
 const TOKENS = Object.values(TOKEN).join("|");
 /** Shorter values, such as "Yes" or "New", are too common to look for elsewhere. */
 const MIN_REPEATED = 4;
+
+/**
+ * Remembers what was found in each text while the settings stay the same, because a page that loads
+ * more activity reports all of it again. Keeps only the texts of the last record that was redacted.
+ */
+const search: { key: string; find: (text: string) => Span[]; found: Map<string, Span[]> } = { key: "", find: () => [], found: new Map() };
+function searcher({ kinds, patterns, domains, values }: DetectOptions): (text: string) => Span[] {
+  const key = JSON.stringify([kinds, patterns, domains, values]);
+  const earlier = key === search.key ? search.found : new Map<string, Span[]>();
+  if (key !== search.key) search.find = detector({ kinds, patterns, domains, values });
+  search.key = key;
+  const { find } = search;
+  const found = (search.found = new Map<string, Span[]>());
+  return (text) => {
+    let spans = found.get(text);
+    if (!spans) found.set(text, (spans = earlier.get(text) ?? find(text)));
+    return spans;
+  };
+}
 
 /** What a field holds, when its name says so and its value alone might not. */
 function kindOfField({ name, label }: ExtractedField): Kind | null {
@@ -102,12 +121,12 @@ export function redactRecord(
   } catch {
     // An unsaved record has no address.
   }
-  const options = { ...settings, values: [...new Set(values)], domains: [...settings.domains, host].filter(Boolean) };
+  const find = searcher({ ...settings, values: [...new Set(values)], domains: [...settings.domains, host].filter(Boolean) });
 
   const clean = (text: string): string => {
     if (!text) return text;
     const isKept = ({ start, end, kind }: Span) => kept.has(keyOf(kind, text.slice(start, end)));
-    let spans = detect(text, options);
+    let spans = find(text);
     for (;;) {
       const left = mergeSpans(spans).filter(isKept);
       if (!left.length) break;

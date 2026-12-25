@@ -52,12 +52,17 @@ const contentOf = ({ title, link, fields, attachments, entries, warnings }: Expo
     .map(normalized)
     .join("\n");
 
+const PLACEHOLDER = /\[[A-Z_]+_\d+\]/g;
+
 /** The findings in this export, with how often each occurs. Those left in stay listed, so they can be taken out again. */
 export function findingsIn(exported: string, doc: ExportDocument, findings: Finding[]): { finding: Finding; count: number }[] {
   // A value left in is looked for in the content, since each format escapes it differently.
   const content = findings.some(({ kept }) => kept) ? contentOf(doc) : "";
+  // Counted in one go, since there can be hundreds of findings in a long export.
+  const counts = new Map<string, number>();
+  for (const [token] of exported.matchAll(PLACEHOLDER)) counts.set(token, (counts.get(token) ?? 0) + 1);
   return findings
-    .map((finding) => ({ finding, count: finding.kept ? Number(content.includes(normalized(finding.text))) : exported.split(finding.token).length - 1 }))
+    .map((finding) => ({ finding, count: finding.kept ? Number(content.includes(normalized(finding.text))) : (counts.get(finding.token) ?? 0) }))
     .filter(({ count }) => count);
 }
 
@@ -176,9 +181,9 @@ function locate(token: string): void {
 }
 
 /** The lines with a placeholder and one on either side, to say what they are about. */
-function redactedLines(exported: string, tokens: string[]): { text: string; note: string } {
+function redactedLines(exported: string, tokens: ReadonlySet<string>): { text: string; note: string } {
   const lines = exported.split("\n");
-  const hits = lines.flatMap((line, i) => (tokens.some((token) => line.includes(token)) ? [i] : []));
+  const hits = lines.flatMap((line, i) => (line.match(PLACEHOLDER)?.some((token) => tokens.has(token)) ? [i] : []));
   if (!hits.length) return { text: exported, note: "Nothing was replaced in this export, so all of it is shown." };
   const near = new Set(hits.flatMap((i) => [i - 1, i, i + 1]));
   const text = lines.flatMap((line, i) => (near.has(i) ? [line] : near.has(i - 1) ? ["⋯"] : [])).join("\n");
@@ -194,7 +199,7 @@ export function showPreview(exported: string, findings: Finding[]): void {
   if (next === previewed) return;
   previewed = next;
   const scrolled = preview.scrollTop;
-  const { text, note } = onlyRedacted ? redactedLines(exported, [...originals.keys()]) : { text: exported, note: "" };
+  const { text, note } = onlyRedacted ? redactedLines(exported, new Set(originals.keys())) : { text: exported, note: "" };
   $("preview-note").hidden = !note;
   // Makes room for the preview, which is what the user asked to look at.
   $("redaction-body").classList.toggle("reviewing", onlyRedacted);

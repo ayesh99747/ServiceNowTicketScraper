@@ -69,3 +69,21 @@ test("goes by the page's own identifiers where it has them", () => {
   const before = history([entry(2, "old text", { id: "x" }), entry(2, "other", { id: "y" })]);
   assert.deepEqual(texts(keepEntries(windowed(history([entry(2, "new text", { id: "x" })])), before, "")).toSorted(), ["new text", "other"]);
 });
+test("pairs each post once, whether or not the page gives identifiers", () => {
+  const same = (id?: string) => entry(1, "same", id ? { id } : {});
+  const both = (now: ActivityEntry[], before: ActivityEntry[]) => texts(keepEntries(windowed(history(now)), history(before), "")).length;
+  assert.equal(both([same("x"), same("y")], [same("x"), same("y")]), 2);
+  assert.equal(both([same("x")], [same("x"), same("y")]), 2);
+  assert.equal(both([same("x"), same()], [same(), same("x")]), 2);
+  // One without an identifier may be any of them, but two different identifiers are two posts.
+  assert.equal(both([same("x")], [same()]), 1);
+  assert.equal(both([same("x")], [same("y")]), 2);
+});
+test("stays quick when a thousand entries share an author and a minute", () => {
+  const many = (word: string) => history(Array.from({ length: 1000 }, (_, i) => entry(1, `${word} ${i}`)));
+  const [before, now] = [many("before"), many("now")];
+  const start = performance.now();
+  keepEntries(now, before, "");
+  // Comparing all with all took over half a second.
+  assert.ok(performance.now() - start < 150);
+});

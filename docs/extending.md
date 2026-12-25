@@ -14,6 +14,19 @@ When the popup opens, it injects `content.js` into every frame of the tab. Each 
 
 `RecordSnapshot`, in `src/shared/types.ts`, is the only thing the two sides share. The checklist, preferences, warnings and exports all work from it, so a new interface needs no changes there.
 
+The popup, in `src/popup`, is split by responsibility:
+
+| File | Responsibility |
+| --- | --- |
+| `popup.ts` | Follows the tab, and shows its record or why there is none |
+| `record-session.ts` | Holds the record and everything that belongs to it alone: its table's settings, the values left in, the activity filters and the text to copy |
+| `preferences-controller.ts` | Applies and saves choices: fields, options, activity and redaction |
+| `preset-controller.ts` | Saves, applies, imports and exports presets |
+| `export-controller.ts` | Writes the export, shows it and copies it |
+| `*-panel.ts`, `*-bar.ts`, `field-list.ts`, `privacy-intro.ts` | Draw one part of the window each, and report what the user does |
+
+Keep anything that belongs to one record in the session, which drops it when the record changes. `session.current` is null while settings load, and nothing may be shown or copied then. After waiting for anything, check `session.isAt(place)` before applying the result, because the user may have moved on.
+
 Both adapters are split the same way:
 
 | File | Responsibility |
@@ -31,13 +44,13 @@ Both adapters are split the same way:
 
 ## Add or change an export format
 
-`buildExport` in `src/shared/export.ts` decides what an export says: which fields and entries, the counts and the warnings. `markdown.ts`, `plain-text.ts` and `json.ts` beside it only decide how that is written. For a new format, add a renderer, list it in `RENDERERS` in `popup.ts`, `FORMATS` in `prompts.ts` and `FORMAT_NAMES` in `output-bar.ts`, and add the option to `popup.html`.
+`buildExport` in `src/shared/export.ts` decides what an export says: which fields and entries, the counts and the warnings. `markdown.ts`, `plain-text.ts` and `json.ts` beside it only decide how that is written. For a new format, add a renderer, list it in `RENDERERS` in `export-controller.ts`, `FORMATS` in `prompts.ts` and `FORMAT_NAMES` in `output-bar.ts`, and add the option to `popup.html`.
 
 Record text must never be able to pass for the export's own structure, and placeholders such as `[EMAIL_1]` must come through unchanged, since the preview looks for them. `code-blocks.ts` decides what looks like code. An adapter sets `multiline` on fields that hold free text, and `incomplete` when a warning means that something is missing.
 
 ## Add something to detect
 
-`src/shared/detect.ts` finds sensitive text and `src/shared/redact.ts` replaces it. Both work on the snapshot, so they need nothing from an adapter. To detect something new, add a pattern to an existing kind, or a new entry in `KINDS` with a placeholder name in `redact.ts` and a label in `src/popup/redaction-panel.ts`. Add what it should find to `tests/unit/detect.test.ts`, and similar harmless text to its "leaves ordinary ticket text alone" test. Avoid nested repetition in patterns, since they run on every change to the page.
+`src/shared/detect.ts` finds sensitive text and `src/shared/redact.ts` replaces it. Both work on the snapshot, so they need nothing from an adapter. To detect something new, add a pattern to an existing kind, or a new entry in `KINDS` with a placeholder name in `redact.ts` and a label in `src/popup/redaction-panel.ts`. Add what it should find to `tests/unit/detect.test.ts`, and similar harmless text to its "leaves ordinary ticket text alone" test. Avoid nested repetition in patterns, since they run on every change to the page. `npm run bench` times redaction and activity merging on large made-up records, and `node scripts/bench.mjs <folder>` does the same for another copy of the project, to compare.
 
 ## Fix or add a field type
 

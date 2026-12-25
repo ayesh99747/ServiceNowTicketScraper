@@ -270,6 +270,7 @@ Copied text can contain personal data and internal work notes, even with redacti
 | `npm run watch` | Rebuilds on change, including HTML, CSS and the manifest |
 | `npm run test:unit` | Tests formatting, ordering and preferences |
 | `npm run test:e2e` | Tests extraction and the built extension in Chromium. Run `npx playwright install chromium` once first |
+| `npm run bench` | Times redaction and activity merging on large made-up records |
 | `npm test` | Type check and all tests |
 
 The version is set in `package.json` only, and the build puts it in the manifest. GitHub Actions runs `npm test` on pull requests and on `main`. For a tag such as `v1.7.0`, which must match that version, it also keeps the built extension as a zipped artifact.

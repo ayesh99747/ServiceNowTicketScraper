@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { RecordSession, type TableSettings } from "../../src/popup/record-session.ts";
+import { defaultPreferences } from "../../src/shared/preferences.ts";
+import { defaultRedaction, noPolicy } from "../../src/shared/redact.ts";
+import type { RecordSnapshot } from "../../src/shared/types.ts";
+
+const record = (url: string, table = "incident", value = "a@b.com"): RecordSnapshot => ({
+  adapterId: "classic", table, tableLabel: table, displayValue: "", url, warnings: [],
+  fields: [{ name: "email", label: "Email", section: "Main", value }],
+  activity: { present: false, loading: false, unread: 0, entries: [], warnings: [] },
+});
+const settings = (more: Partial<TableSettings> = {}): TableSettings => ({
+  prefs: defaultPreferences(), presets: [], pinned: new Set(), sensitiveFields: new Set(), policy: noPolicy(), redaction: { ...defaultRedaction(), enabled: true }, ...more,
+});
+const on = { instance: "dev1", documentId: "d" };
+async function opened(first = record("1")) {
+  const session = new RecordSession();
+  session.receive(first, on);
+  await session.load(async () => settings());
+  return session;
+}
+const emailIn = (session: RecordSession) => session.redacted(session.current!).record.fields[0]!.value;
+
+test("has nothing to copy until the settings are there", async () => {
+  const session = new RecordSession();
+  session.receive(record("1"), on);
+  session.exported = "left over";
+  assert.deepEqual([session.current, session.exported], [null, ""]);
+  await session.load(async () => settings());
+  assert.deepEqual(session.current!.place, { table: "incident", instance: "dev1" });
+});
+test("keeps choices while the same record is read again, and drops them for the next", async () => {
+  const session = await opened();
+  const { key } = session.redacted(session.current!).findings[0]!;
+  session.keep(key, true);
+  session.narrow({ author: "Abel" });
+  session.exported = "of 1";
+  assert.equal(emailIn(session), "a@b.com");
+  // The page can lose the record for a moment while it rebuilds it.
+  session.receive(null, on);
+  assert.deepEqual([session.current, session.exported], [null, ""]);
+  assert.equal(session.receive(record("1"), on).isOtherRecord, false);
+  await session.load(async () => settings());
+  assert.deepEqual([emailIn(session), session.narrowing.author], ["a@b.com", "Abel"]);
+
+  session.exported = "of 1";
+  assert.deepEqual(session.receive(record("2"), on), { isOtherRecord: true, isOtherTable: false });
+  assert.deepEqual([emailIn(session), session.narrowing.author, session.exported], ["[EMAIL_1]", null, ""]);
+});
+test("tells unsaved records apart by their page, and forgets when another tab is shown", async () => {
+  const session = await opened(record(""));
+  assert.equal(session.receive(record(""), on).isOtherRecord, false);
+  assert.equal(session.receive(record(""), { ...on, documentId: "e" }).isOtherRecord, true);
+  session.leave();
+  assert.equal(session.receive(record(""), { ...on, documentId: "e" }).isOtherRecord, true);
+});
+test("the same table on another instance has its own settings", async () => {
+  const session = await opened();
+  assert.equal(session.receive(record("1"), { ...on, instance: "dev2" }).isOtherTable, true);
+  assert.equal(session.current, null);
+  assert.equal(session.isAt({ table: "incident", instance: "dev1" }), false);
+});
+test("ignores settings that arrive after the user moved on or they were changed", async () => {
+  const session = new RecordSession();
+  const gate = Promise.withResolvers<TableSettings>();
+  session.receive(record("1"), on);
+  const late = session.load(() => gate.promise);
+  session.receive(record("2", "problem"), on);
+  await session.load(async () => settings());
+  gate.resolve(settings({ pinned: new Set(["old"]) }));
+  assert.equal(await late, null);
+  assert.equal(session.current!.pinned.size, 0);
+
+  // A policy that starts to enforce redaction must not lose to one read just before.
+  session.reloadSettings();
+  const before = Promise.withResolvers<TableSettings>();
+  const outdated = session.load(() => before.promise);
+  session.reloadSettings();
+  const latest = session.load(async () => settings({ policy: { ...noPolicy(), enforced: true } }));
+  before.resolve(settings());
+  assert.equal(await outdated, null);
+  assert.equal((await latest)!.policy.enforced, true);
+});

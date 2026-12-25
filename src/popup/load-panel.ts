@@ -1,15 +1,19 @@
+import { recordWarnings } from "../shared/export.ts";
 import { loadProgress } from "../shared/load-progress.ts";
+import type { TablePreferences } from "../shared/preferences.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
-import { $ } from "./dom.ts";
+import { $, element } from "./dom.ts";
 
-export interface LoadState {
-  record: RecordSnapshot;
+export interface PageStatus {
   loading: boolean;
   /** Why the last attempt ended early, if it did. */
   stopped: "cancelled" | "timed-out" | null;
-  /** Whether the page has more to load. */
-  more: boolean;
+  /** The form is on another tab of the page, which the user can open from here. */
+  canOpenForm: boolean;
 }
+let status: PageStatus = { loading: false, stopped: null, canOpenForm: false };
+/** Kept for `renderNotice`, which also runs when only the user's choices change. */
+export const showPageStatus = (next: PageStatus) => void (status = next);
 
 const STOPPED = {
   cancelled: "Loading was cancelled. What had loaded by then is included.",
@@ -26,7 +30,20 @@ export function setUpLoading(load: () => void, cancel: () => void): void {
   });
 }
 
-export function renderLoading({ record, loading, stopped, more }: LoadState): void {
+/** What is missing from the record or uncertain about it, and what can be done about that. */
+export function renderNotice(record: RecordSnapshot, prefs: TablePreferences): void {
+  const { activity, fields } = record;
+  const warnings = [...recordWarnings(record, prefs), ...activity.warnings];
+  const more = !!activity.unread || (!!activity.listing?.windowed && !activity.listing.reachedEnd) || fields.some((field) => field.unread);
+  // While loading, the warnings would only count down what the progress already shows.
+  $("notice").hidden = status.loading || (!warnings.length && !more);
+  $("open-details-notice").hidden = !status.canOpenForm;
+  $("warnings").replaceChildren(...warnings.map((warning) => element("li", warning)));
+  renderLoading(record, more);
+}
+
+function renderLoading(record: RecordSnapshot, more: boolean): void {
+  const { loading, stopped } = status;
   const loadButton = $("load-rest");
   const cancelButton = $<HTMLButtonElement>("load-cancel");
   const panel = $("loading");

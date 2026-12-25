@@ -64,24 +64,37 @@ const URL_LIKE = /\b[a-z][a-z0-9+.-]{1,15}:\/\/(?:[^\s/@<>"']{1,200}@)?(\[[0-9a-
 const PRIVATE_HOST = /^(?:localhost|[^.]+|10\..*|127\..*|192\.168\..*|169\.254\..*|172\.(?:1[6-9]|2\d|3[01])\..*|\[.*\])$/i;
 const INTERNAL_SUFFIXES = ["local", "internal", "intranet", "intra", "corp", "lan", "private", "service-now.com"];
 
-function* internalAddresses(text: string, domains: string[]): Generator<Span> {
+/** Made once for all the texts they are used on. */
+interface HostPatterns {
+  isInternal: RegExp;
+  named: RegExp;
+  listed: RegExp | null;
+}
+function hostPatterns(domains: string[]): HostPatterns {
   const suffix = `(?:${[...INTERNAL_SUFFIXES, ...domains].map(escape).join("|")})`;
-  const isInternal = new RegExp(`(?:^|\\.)${suffix}$`, "i");
+  return {
+    isInternal: new RegExp(`(?:^|\\.)${suffix}$`, "i"),
+    // Hosts named without a scheme. A listed domain counts by itself, a mere suffix such as "local" does not.
+    named: finder(`(?<![\\w@.-]|://)(?:[a-z0-9_-]{1,63}\\.)+${suffix}(?![\\w-]|\\.\\w)(?::\\d+)?(?:/[^\\s<>"'),;]*)?`, "i"),
+    listed: domains.length ? finder(`(?<![\\w@.-]|://)(?:${domains.map(escape).join("|")})(?![\\w-]|\\.\\w)(?:/[^\\s<>"'),;]*)?`, "i") : null,
+  };
+}
+
+function* internalAddresses(text: string, hosts: HostPatterns): Generator<Span> {
   for (const match of text.matchAll(URL_LIKE)) {
-    if (!PRIVATE_HOST.test(match[1]!) && !isInternal.test(match[1]!.replace(/\.$/, ""))) continue;
+    if (!PRIVATE_HOST.test(match[1]!) && !hosts.isInternal.test(match[1]!.replace(/\.$/, ""))) continue;
     const url = match[0].replace(/[).,;:!?\]}*]+$/, "");
     yield { start: match.index, end: match.index + url.length, kind: "url" };
   }
-  for (const span of namedHosts(text, suffix, domains)) yield { ...span, end: span.start + text.slice(span.start, span.end).replace(/[.:!?]+$/, "").length };
+  for (const span of namedHosts(text, hosts)) yield { ...span, end: span.start + text.slice(span.start, span.end).replace(/[.:!?]+$/, "").length };
 }
 
 const NETWORK_SHARE = finder(/\\\\[\w.-]{2,}\\[^\s"'<>|]*/);
 
-function* namedHosts(text: string, suffix: string, domains: string[]): Generator<Span> {
+function* namedHosts(text: string, { named, listed }: HostPatterns): Generator<Span> {
   yield* matches(text, NETWORK_SHARE, "url");
-  // Hosts named without a scheme. A listed domain counts by itself, a mere suffix such as "local" does not.
-  yield* matches(text, finder(`(?<![\\w@.-]|://)(?:[a-z0-9_-]{1,63}\\.)+${suffix}(?![\\w-]|\\.\\w)(?::\\d+)?(?:/[^\\s<>"'),;]*)?`, "i"), "url");
-  if (domains.length) yield* matches(text, finder(`(?<![\\w@.-]|://)(?:${domains.map(escape).join("|")})(?![\\w-]|\\.\\w)(?:/[^\\s<>"'),;]*)?`, "i"), "url");
+  yield* matches(text, named, "url");
+  if (listed) yield* matches(text, listed, "url");
 }
 
 const OCTET = "(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)";
@@ -147,25 +160,29 @@ const valuePattern = (value: string) =>
 /** An empty entry would match everywhere. */
 const usable = (entries: string[]) => entries.map((entry) => entry.trim()).filter(Boolean);
 
-/** Every match, which may overlap. */
-export function detect(text: string, options: DetectOptions): Span[] {
+/** Prepares the patterns, and returns a search for every match in a text. Matches may overlap. */
+export function detector(options: DetectOptions): (text: string) => Span[] {
   const { kinds } = options;
-  const [patterns, values] = [usable(options.patterns), usable(options.values)];
-  const domains = usable(options.domains.map((domain) => domain.trim().replace(/^\.+|\.+$/g, "")));
-  const found: Span[] = [];
-  if (kinds.sensitive) for (const value of values) found.push(...matches(text, valuePattern(value), "sensitive"));
-  if (kinds.credential) for (const pattern of CREDENTIALS) found.push(...matches(text, pattern, "credential"));
-  // In `scheme://user:password@host` the end of the address looks like an email address.
-  if (kinds.email) found.push(...[...matches(text, EMAIL, "email")].filter(({ start }) => !/:\/\/[^\s/@]*:$/.test(text.slice(Math.max(0, start - 100), start))));
-  if (kinds.url) found.push(...internalAddresses(text, domains));
-  if (kinds.ip) found.push(...ipAddresses(text));
-  if (kinds.identifier) {
-    found.push(...matches(text, LABELLED_ID, "identifier"));
-    for (const format of patterns) found.push(...matches(text, idPattern(format), "identifier"));
-  }
-  if (kinds.phone) found.push(...phoneNumbers(text));
-  return found;
+  const ids = usable(options.patterns).map(idPattern);
+  const values = usable(options.values).map(valuePattern);
+  const hosts = hostPatterns(usable(options.domains.map((domain) => domain.trim().replace(/^\.+|\.+$/g, ""))));
+  return (text) => {
+    const found: Span[] = [];
+    if (kinds.sensitive) for (const value of values) found.push(...matches(text, value, "sensitive"));
+    if (kinds.credential) for (const pattern of CREDENTIALS) found.push(...matches(text, pattern, "credential"));
+    // In `scheme://user:password@host` the end of the address looks like an email address.
+    if (kinds.email && text.includes("@")) found.push(...[...matches(text, EMAIL, "email")].filter(({ start }) => !/:\/\/[^\s/@]*:$/.test(text.slice(Math.max(0, start - 100), start))));
+    if (kinds.url) found.push(...internalAddresses(text, hosts));
+    if (kinds.ip) found.push(...ipAddresses(text));
+    if (kinds.identifier) {
+      found.push(...matches(text, LABELLED_ID, "identifier"));
+      for (const id of ids) found.push(...matches(text, id, "identifier"));
+    }
+    if (kinds.phone) found.push(...phoneNumbers(text));
+    return found;
+  };
 }
+export const detect = (text: string, options: DetectOptions): Span[] => detector(options)(text);
 
 /** Joins overlapping spans, so that no part of either is left behind. The most serious one gives the kind. */
 export function mergeSpans(spans: Span[]): Span[] {
