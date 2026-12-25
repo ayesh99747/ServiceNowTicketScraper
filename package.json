@@ -1,6 +1,7 @@
 {
   "name": "record-to-markdown",
   "version": "2.0.0",
+  "license": "MIT",
   "private": true,
   "description": "Chrome extension that copies ServiceNow records to the clipboard as structured Markdown.",
   "type": "module",

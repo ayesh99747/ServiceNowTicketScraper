@@ -1,5 +1,7 @@
 # Record to Markdown for ServiceNow
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 A Chrome extension that copies the ServiceNow record you are viewing to your clipboard as structured Markdown, plain text or JSON, ready to paste into an LLM your organisation has approved.
 
 It works on any table, including custom ones, in the classic form and in configurable workspaces such as Service Operations Workspace. Fields are discovered from the page, so there is nothing to configure per table or instance.
@@ -432,3 +434,13 @@ The logos in `src/popup/logos` are from [Lobe Icons](https://github.com/lobehub/
 The browser tests use mock pages in `tests/fixtures`, not a live instance.
 
 To support another interface or fix a field that reads wrongly, see [docs/extending.md](docs/extending.md).
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
+Copyright © 2026 Ayeshmantha Madara Wijayagunethilake.
+
+ServiceNow and all referenced AI provider names and logos
+are trademarks of their respective owners. This project is
+independent and is not affiliated with or endorsed by them.
