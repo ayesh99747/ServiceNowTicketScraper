@@ -1,5 +1,6 @@
 import { composedParent, deepElements, inOneScan, isHidden } from "../../dom.ts";
 import { isStandardJournal } from "../journals.ts";
+import type { LoadOutcome } from "../adapter.ts";
 import { cardOf, findStream, statedTotal, tilesIn } from "./activity.ts";
 import { findRecord } from "./record.ts";
 import { isRendered } from "./values.ts";
@@ -23,7 +24,7 @@ function scrollerOf(el: Element): Element | null {
  * Scrolls through the form and the activity stream so that the page loads what it had left out.
  * Changes scroll positions and nothing else, and restores them however it ends.
  */
-export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<boolean> {
+export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<LoadOutcome> {
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   const original = new Map<Element, number>();
 
@@ -54,7 +55,7 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
    * Goes through the activity stream a screenful at a time. Unlike fields, entries can be removed
    * from the page once scrolled past, so there is no complete list to work from.
    */
-  const pageThrough = async (findNow: () => Element | null): Promise<boolean> => {
+  const pageThrough = async (findNow: () => Element | null): Promise<LoadOutcome> => {
     const givenUp = new Set<Element>();
     let misses = 0;
     let started = false;
@@ -64,7 +65,7 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
       const scroller = tiles[0] && scrollerOf(tiles[0]);
       if (!stream || !scroller) {
         onProgress();
-        return !!stream;
+        return current() ? "cannot-scroll" : "record-changed";
       }
       if (!original.has(scroller)) original.set(scroller, scroller.scrollTop);
       const scrollTo = (top: number) => scroller.scrollTo({ top, behavior: "instant" });
@@ -84,7 +85,8 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
       const missing = pending();
       misses = missing.length ? misses + 1 : 0;
       for (const tile of missing) givenUp.add(tile);
-      if (signal.aborted) return false;
+      if (signal.aborted) return "cancelled";
+      if (!current()) return "record-changed";
       onProgress();
 
       const canScroll = () => scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
@@ -93,18 +95,18 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
       while (!canScroll() && Date.now() < more && !signal.aborted) await wait(POLL_MS);
       if (!canScroll()) {
         onProgress();
-        return true;
+        return "end";
       }
       scrollTo(scroller.scrollTop + scroller.clientHeight * 0.8);
     }
-    return false;
+    return signal.aborted ? "cancelled" : "timed-out";
   };
 
   // Look things up again at each step: the page may rebuild them, or the user may switch records.
   const start = findRecord(doc);
   const current = () => {
     const record = inOneScan(doc, () => findRecord(doc));
-    return record && record.table === start?.table && record.sysId === start.sysId ? record : null;
+    return record && record.table === start?.table && record.rawId === start.rawId && (!record.isNew || record.form === start.form) ? record : null;
   };
   try {
     await walk(() => {

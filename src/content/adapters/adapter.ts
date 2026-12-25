@@ -1,5 +1,8 @@
 import type { RecordSnapshot } from "../../shared/types.ts";
 
+/** How loading the rest of a record ended. Only `end` says that all of the activity was seen. */
+export type LoadOutcome = "end" | "cannot-scroll" | "timed-out" | "cancelled" | "record-changed";
+
 /**
  * Knows how to read records from one ServiceNow interface.
  *
@@ -13,8 +16,8 @@ export interface ExtractionAdapter {
   /**
    * For interfaces that load parts of a record only when they are scrolled into view. Runs only when
    * the user asks. It may scroll, and must put the page back as it was, but do nothing else to it.
-   * Resolves to whether it got to the end of the activity.
+   * Stops if the page moves on to another record.
    * Calls `onProgress` after each step, because what was loaded may be dropped again once out of view.
    */
-  loadRest?(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<boolean>;
+  loadRest?(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<LoadOutcome>;
 }

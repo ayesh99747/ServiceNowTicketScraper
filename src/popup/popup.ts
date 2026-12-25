@@ -45,6 +45,7 @@ let policy: RedactionPolicy = noPolicy();
 /** Values the user chose to leave in this record. Held in memory only. */
 let keptValues = new Set<string>();
 let keptFor = "";
+let documentId = "";
 /** Names of the fields listed first on this table. */
 let pinned = new Set<string>();
 let output: OutputSettings = { format: "markdown", promptId: null };
@@ -196,11 +197,13 @@ function renderNotice(current: RecordSnapshot, choices: TablePreferences): void 
 }
 
 function renderRecord(next: RecordSnapshot, current: TablePreferences, fresh = false): void {
-  const identity = `${next.table} ${next.url || next.draftKey || next.displayValue}`;
+  // Two unsaved records can look the same, so the page itself counts too.
+  const identity = JSON.stringify([documentId, next.table, next.url || next.draftKey || next.displayValue]);
   if (identity !== keptFor) keptValues = new Set();
   keptFor = identity;
   $("message").hidden = true;
   $("record").hidden = false;
+  $<HTMLButtonElement>("copy").disabled = false;
   $<HTMLInputElement>("privacy").checked = current.privacy;
   $("title").textContent = next.displayValue || next.tableLabel;
   $("table").textContent = next.displayValue ? next.tableLabel : "";
@@ -226,6 +229,7 @@ async function onPageChange(state: PageState): Promise<void> {
   const best = bestReport(state.reports);
   const next = best?.snapshot ?? null;
   loadingRest = best?.loadingRest ?? false;
+  documentId = best?.documentId ?? "";
   requestRest = state.loadRest;
   openForm = state.openForm;
   lastState = state;
@@ -242,7 +246,11 @@ async function onPageChange(state: PageState): Promise<void> {
   }
   let fresh = false;
   if (changedTable || !prefs) {
+    // What is shown is still the last record's, so it must not be copied while the choices load.
     prefs = null;
+    exported = "";
+    $<HTMLButtonElement>("copy").disabled = true;
+    if (changedTable) showMessage("Reading the page…");
     const stored = await loadPreferences(next.table);
     const saved = await loadPresets(next.table, stored.preset?.id);
     const protection = await loadRedaction(next.table);
@@ -265,6 +273,7 @@ async function onPageChange(state: PageState): Promise<void> {
 }
 
 async function copy(): Promise<boolean> {
+  if (!record || !prefs) return false;
   renderOutput(); // For the time of the export.
   const status = $("status");
   try {
@@ -311,14 +320,14 @@ setUpPresets({
   },
   async create(name) {
     if (!record || !prefs) return;
-    const preset = { id: crypto.randomUUID(), name, ...capture(prefs, record.fields, activePreset(prefs) ?? undefined) };
+    const preset = { id: crypto.randomUUID(), name, ...capture(prefs, record.fields) };
     presets = await savePresets(record.table, [...presets, preset]);
     replaceChoices(applyPreset(preset));
   },
   async update() {
     const current = prefs && activePreset(prefs);
     if (!record || !prefs || !current) return;
-    const preset = { ...current, ...capture(prefs, record.fields, current) };
+    const preset = { ...current, ...capture(prefs, record.fields) };
     presets = await savePresets(record.table, presets.map((other) => (other.id === preset.id ? preset : other)));
     replaceChoices(applyPreset(preset));
   },
@@ -440,6 +449,8 @@ function watch(tabId: number): void {
   if (watched?.tabId === tabId) return;
   watched?.page.stop();
   record = null;
+  keptValues = new Set();
+  keptFor = "";
   access = true;
   showMessage("Reading the page…");
   $("structure-status").textContent = "";

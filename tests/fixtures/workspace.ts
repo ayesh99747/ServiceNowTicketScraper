@@ -215,3 +215,19 @@ export const virtualActivity = `<!doctype html><html><body>
     pane.addEventListener("scroll", () => setTimeout(draw, 20));
     draw();
   </script></body></html>`;
+
+const DRAFT_PATH = "/now/sow/record/incident/-1_uid_1";
+const staticForm = (fields: [string, string][]) =>
+  shadow("now-record-form-section-column-layout", 'style="display:block"', fields.map(([name, value]) => shadow("sn-record-input-connected", `name="${name}"`, `${label(name)}<input value="${value}">`)).join(""));
+/** A record that has not been saved. Every one opened at this address looks the same to the page. */
+export const draft = { path: DRAFT_PATH, html: `<!doctype html><html><body>${staticForm([["short_description", "Mail to someone@example.com"]])}</body></html>` };
+
+const file = (name: string, id: string) => `<a href="/sys_attachment.do?sys_id=${id.repeat(32)}">${name}</a>`;
+/** The record of WORKSPACE_PATH with its files, next to others that are not its own. */
+export const attachments = (withOtherForm: boolean) => `<!doctype html><html><body>
+  <section>${staticForm([["number", "INC1"]])}<aside>${file("own.log", "1")}</aside><x-card table="sys_attachment" sys-id="${"2".repeat(32)}">${file("card.log", "2")}</x-card></section>
+  <x-related table="problem" sys-id="${HIDDEN_ID}">${file("related.log", "3")}</x-related>
+  <section>${withOtherForm ? staticForm([["cause", "x"]]) : ""}${file("second.log", "4")}</section></body></html>`;
+/** Leaves space for entries it does not hold, with nothing to scroll them into view by. */
+export const unscrollable = `<!doctype html><html><body>${staticForm([["number", "INC1"]])}
+  ${shadow("now-activity-stream-connected", 'style="display:block"', '<div class="activities-container" style="height:3000px"><journal-tile style="display:block;height:60px"><article class="sn-as-card"><div class="sn-as-card-header-bottom"><span class="meta">Work notes</span><time>2026-01-01 10:00:00</time></div><div class="sn-as-card-body-journal">x</div></article></journal-tile></div>')}</body></html>`;

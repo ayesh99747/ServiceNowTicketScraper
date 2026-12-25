@@ -22,6 +22,8 @@ export interface FieldChange {
 }
 
 export interface ActivityEntry {
+  /** The page's own identifier, if it gives one. Only for telling entries apart, never exported. */
+  id?: string;
   kind: ActivityKind;
   /** The type label as shown by ServiceNow, in the user's language. */
   label: string;
@@ -90,6 +92,8 @@ export interface RecordSnapshot {
   partial?: boolean;
   /** Some of the form's fields may be missing, for a reason given in the warnings. */
   incomplete?: boolean;
+  /** Names of fields that identify the record, beyond the usual ones. Privacy mode leaves them out. */
+  identifiers?: string[];
   /** Warnings about the record itself, such as unsaved edits. */
   warnings: string[];
 }

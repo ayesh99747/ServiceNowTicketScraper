@@ -2,7 +2,7 @@ import { PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/pro
 import type { RecordSnapshot } from "../shared/types.ts";
 import { emptyPageHint, extractRecord, loadRest, unopenedFormTab } from "./adapters/registry.ts";
 import { allShadowRoots, inOneScan } from "./dom.ts";
-import { fillUnread } from "./merge.ts";
+import { fillUnread, identityOf } from "./merge.ts";
 import { describeStructure } from "./structure.ts";
 
 /**
@@ -85,9 +85,11 @@ function serve(port: chrome.runtime.Port): () => void {
     loading = new AbortController();
     const { signal } = loading;
     send();
+    const startedOn = snapshot && identityOf(snapshot);
     try {
-      const reachedEnd = await loadRest(document, () => !signal.aborted && send(), signal);
-      if (reachedEnd && snapshot?.activity.listing) snapshot.activity.listing.reachedEnd = true;
+      const outcome = await loadRest(document, () => !signal.aborted && send(), signal);
+      // The user may have moved on to another record, whose activity nobody has gone through.
+      if (outcome === "end" && snapshot?.activity.listing && identityOf(snapshot) === startedOn) snapshot.activity.listing.reachedEnd = true;
     } finally {
       loading = null;
       if (!signal.aborted) send();

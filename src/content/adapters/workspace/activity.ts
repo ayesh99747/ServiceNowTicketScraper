@@ -77,6 +77,12 @@ function readCard(tile: Element, card: Element, labels: JournalLabels): Activity
   };
 }
 
+/** The sys_id a tile carries, unless it is that of the record. */
+function idOf(tile: Element, recordId: string): string {
+  const found = ["data-sys-id", "sys-id", "data-id", "data-key", "id"].map((name) => /(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/i.exec(tile.getAttribute(name) ?? "")?.[0]);
+  return found.find((id) => id && id !== recordId) ?? "";
+}
+
 /** Whether the list is much taller than the entries in it, which means it is holding space for others. */
 function isWindowed(tiles: Element[]): boolean {
   const list = tiles[0]?.parentElement?.getBoundingClientRect();
@@ -105,9 +111,12 @@ export function extractActivity(record: WorkspaceRecord, createdOn: string): Act
   }
   const labels = journalLabels(record);
   const tiles = tilesIn(stream);
-  const entries = tiles.flatMap((tile) => {
+  const ids = tiles.map((tile) => idOf(tile, record.sysId));
+  const entries = tiles.flatMap((tile, i) => {
     const card = cardOf(tile);
-    return card ? [readCard(tile, card, labels)] : [];
+    // Entries made by one update can share an ID, which then says nothing.
+    const id = ids[i] && ids.indexOf(ids[i]) === ids.lastIndexOf(ids[i]) ? ids[i] : "";
+    return card ? [{ ...(id && { id }), ...readCard(tile, card, labels) }] : [];
   });
   const parts = [...deepElements(stream)];
   const loading = parts.some((el) => el.matches("now-loader, [aria-busy='true']") && !isHidden(el, stream));

@@ -25,13 +25,13 @@ export type Choices = Omit<Preset, "id" | "name" | "managed">;
 
 export const MAX_NAME_LENGTH = 40;
 
-/** Captures the current choices. Fields chosen before, or named by `current`, are kept if this form lacks them. */
-export function capture(prefs: TablePreferences, onForm: ExtractedField[], current?: Preset): Choices {
+/** Captures the current choices, including those about fields this form lacks. */
+export function capture(prefs: TablePreferences, onForm: ExtractedField[]): Choices {
   const names = new Set(onForm.map((field) => field.name));
   const selected = [...names].filter((name) => isSelected(prefs, name));
-  const chosenBefore = Object.keys(prefs.exceptions).filter((name) => prefs.exceptions[name]);
-  const elsewhere = [...new Set([...(current?.fields ?? []), ...chosenBefore])].filter((name) => !names.has(name));
-  const everything = prefs.selectByDefault && selected.length === names.size;
+  // A preset in use was turned into exceptions, so a field of it that is no longer here was deselected.
+  const elsewhere = Object.keys(prefs.exceptions).filter((name) => prefs.exceptions[name] && !names.has(name));
+  const everything = prefs.selectByDefault && !Object.values(prefs.exceptions).includes(false);
   const { activity, includeEmpty, includeLink, privacy, attachments } = prefs;
   return { fields: everything ? null : [...selected, ...elsewhere], activity: { ...activity }, includeEmpty, includeLink, privacy, attachments };
 }
@@ -51,11 +51,14 @@ export function applyPreset(preset: Preset): TablePreferences {
   };
 }
 
-/** Whether the choices would export something different from the preset on this form. */
+/** Whether the choices differ from the preset, on this form or in a field it lacks. */
 export function differs(prefs: TablePreferences, preset: Preset, onForm: ExtractedField[]): boolean {
   const original = applyPreset(preset);
+  const names = new Set([...onForm.map(({ name }) => name), ...Object.keys(prefs.exceptions), ...Object.keys(original.exceptions)]);
   return (
-    onForm.some(({ name }) => isSelected(prefs, name) !== isSelected(original, name)) ||
+    // Everything was deselected at some point, so fields not seen yet would now be left out.
+    (original.selectByDefault && !prefs.selectByDefault) ||
+    [...names].some((name) => isSelected(prefs, name) !== isSelected(original, name)) ||
     (Object.keys(original.activity) as ActivityKind[]).some((kind) => prefs.activity[kind] !== original.activity[kind]) ||
     (["includeEmpty", "includeLink", "privacy", "attachments"] as const).some((option) => prefs[option] !== original[option])
   );

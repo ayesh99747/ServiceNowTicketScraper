@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import type { RecordSnapshot } from "../../src/shared/types.ts";
-import { dropdown, input, longIncident, overview, OVERVIEW_PATH, sidePanel, variantForm, workspace, WORKSPACE_PATH, type WorkspacePage } from "../fixtures/workspace.ts";
+import { attachments, unscrollable, dropdown, input, longIncident, overview, OVERVIEW_PATH, sidePanel, variantForm, workspace, WORKSPACE_PATH, type WorkspacePage } from "../fixtures/workspace.ts";
 
 let bundle = "";
 test.beforeAll(async () => {
@@ -212,4 +212,31 @@ test("walks the page once per look", async ({ page }) => {
     return count;
   })()`);
   expect(walks).toBe(1);
+});
+
+async function openHtml(page: Page, html: string) {
+  await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+  await page.goto(`https://instance.test${WORKSPACE_PATH}`);
+  await page.addScriptTag({ content: `${bundle}; window.Extraction = Extraction;` });
+}
+
+test("lists only attachments that go with the record", async ({ page }) => {
+  const names = async () => (await extract(page))!.attachments!.map(({ name }) => name);
+  await openHtml(page, attachments(false));
+  expect(await names()).toEqual(["own.log", "card.log", "second.log"]);
+  // With a second form on screen, what is next to that one is not taken for this record's.
+  await openHtml(page, attachments(true));
+  expect(await names()).toEqual(["own.log", "card.log"]);
+});
+
+test("does not claim to have seen all activity unless it got to the end", async ({ page }) => {
+  const load = (signal = "new AbortController().signal", during = "") => page.evaluate(`Extraction.loadRest(document, () => { ${during} }, ${signal})`);
+  await openHtml(page, unscrollable);
+  expect((await extract(page))!.activity.warnings[0]).toContain("only holds the activity near where you have scrolled");
+  expect(await load()).toBe("cannot-scroll");
+  await open(page, longIncident);
+  expect(await load("AbortSignal.timeout(100)")).toBe("cancelled");
+  expect(await load(undefined, `history.replaceState(null, "", "/now/sow/record/incident/${"9".repeat(32)}")`)).toBe("record-changed");
+  await open(page, longIncident);
+  expect(await load()).toBe("end");
 });

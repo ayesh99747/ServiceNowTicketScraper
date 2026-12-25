@@ -1,6 +1,6 @@
 import type { RecordSnapshot } from "../../shared/types.ts";
 import { inOneScan } from "../dom.ts";
-import type { ExtractionAdapter } from "./adapter.ts";
+import type { ExtractionAdapter, LoadOutcome } from "./adapter.ts";
 import { classicAdapter } from "./classic/index.ts";
 import { workspaceAdapter } from "./workspace/index.ts";
 import { isRecordPage } from "./workspace/record.ts";
@@ -16,9 +16,9 @@ export function extractRecord(doc: Document): RecordSnapshot | null {
   return null;
 }
 
-export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<boolean> {
+export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<LoadOutcome> {
   const adapter = inOneScan(doc, () => adapters.find((candidate) => candidate.extract(doc)));
-  return (await adapter?.loadRest?.(doc, onProgress, signal)) ?? false;
+  return (await adapter?.loadRest?.(doc, onProgress, signal)) ?? "cannot-scroll";
 }
 
 /** Workspace records spread over tabs, and only the open one is sure to be in the page. */

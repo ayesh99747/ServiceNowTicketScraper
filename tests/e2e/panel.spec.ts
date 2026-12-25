@@ -1,3 +1,4 @@
+import { draft } from "../fixtures/workspace.ts";
 import { expect, test } from "./extension.ts";
 
 test("stays open beside the page and follows it to another record", async ({ extension }, info) => {
@@ -111,4 +112,57 @@ test("applies what the organisation set, and does not let it be changed", async 
   expect(second).not.toEqual(first);
   expect(await panel.evaluate("(({ top, bottom }) => top >= 0 && bottom <= innerHeight)(document.querySelector('.located').getBoundingClientRect())")).toBe(true);
   await info.attach("policy", { body: await panel.screenshot(), contentType: "image/png" });
+});
+
+test("a value left in on one unsaved record is not left in on another", async ({ extension }) => {
+  const { page } = extension;
+  await page.goto(`${extension.url}${draft.path}?a`);
+  const panel = await extension.openPanel();
+  const preview = () => panel.text("#preview");
+  const leaveIn = async () => {
+    await panel.click("#findings input");
+    expect(await preview()).toContain("someone@example.com");
+  };
+  await expect.poll(preview).toContain("someone@example.com");
+  await panel.click("#redact");
+  expect(await preview()).toContain("[EMAIL_1]");
+  await leaveIn();
+
+  const second = await extension.context.newPage();
+  await second.goto(`${extension.url}${draft.path}?b`);
+  await second.bringToFront();
+  await expect.poll(() => panel.text("#message-title")).toContain("Click the extension's icon");
+  await extension.clickIcon(`${draft.path}?b`);
+  await expect.poll(preview).toContain("[EMAIL_1]");
+  expect(await preview()).not.toContain("someone@example.com");
+  await leaveIn();
+
+  // Nor on the next one opened in the same tab.
+  await second.goto(`${extension.url}${draft.path}?b`);
+  await expect.poll(preview).toContain("[EMAIL_1]");
+  expect(await preview()).not.toContain("someone@example.com");
+});
+
+test("cannot copy the last record while the next one's choices load", async ({ extension }) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  const panel = await extension.openPanel();
+  await expect.poll(() => panel.text("#title")).toBe("INC0010001");
+  await panel.evaluate(`{
+    const { local } = chrome.storage, get = local.get.bind(local);
+    const gate = new Promise((open) => (window.release = open));
+    local.get = async (...keys) => { window.asked = true; await gate; return get(...keys); };
+    window.copies = [];
+    navigator.clipboard.writeText = async (text) => void window.copies.push(text);
+  }`);
+  await extension.page.goto(`${extension.url}/problem.do`);
+  await expect.poll(() => panel.evaluate("window.asked")).toBe(true);
+  expect(await panel.text("#message-title")).toBe("Reading the page…");
+  const attempt = `document.querySelector("#copy").click(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));`;
+  await panel.evaluate(attempt);
+  expect(await panel.evaluate("window.copies.length")).toBe(0);
+  await panel.evaluate("window.release()");
+  await expect.poll(() => panel.text("#preview")).toMatch(/- Table: .*problem/i);
+  await panel.click("#copy");
+  await expect.poll(() => panel.evaluate("window.copies.length")).toBe(1);
+  expect(await panel.evaluate("window.copies[0]")).toMatch(/- Table: .*problem/i);
 });

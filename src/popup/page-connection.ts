@@ -93,13 +93,13 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
       const openForm = target === null ? null : () => void switchTab(tabId, target);
       onChange({ kind: "reports", reports: [...reports.values()], loadRest, openForm });
     };
-    for (const { frameId } of frames) {
+    for (const { frameId, documentId } of frames) {
       const port = chrome.tabs.connect(tabId, { name: PORT_NAME, frameId });
       ports.push(port);
       byFrame.set(frameId, port);
       port.onMessage.addListener((report: FrameReport) => {
         if (current !== round) return;
-        reports.set(frameId, report);
+        reports.set(frameId, { ...report, documentId });
         if (bestReport(reports.values())) stopWaiting();
         emit();
       });

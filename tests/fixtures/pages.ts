@@ -3,7 +3,7 @@
  * live instance, so when a real page behaves differently, add its markup here first.
  */
 
-import { longIncident, overview, OVERVIEW_PATH, variantForm, VIRTUAL_PATH, virtualActivity, workspace, WORKSPACE_PATH } from "./workspace.ts";
+import { draft, longIncident, overview, OVERVIEW_PATH, variantForm, VIRTUAL_PATH, virtualActivity, workspace, WORKSPACE_PATH } from "./workspace.ts";
 
 export const SYS_ID = "0123456789abcdef0123456789abcdef";
 const OTHER_ID = "f".repeat(32);
@@ -182,6 +182,7 @@ export const pages: Record<string, string> = {
   "/two-frames": `<!doctype html><iframe src="${OVERVIEW_PATH}"></iframe><iframe src="${OVERVIEW_PATH}"></iframe>`,
   "/hidden-frame": `<!doctype html><iframe style="display:none" src="${OVERVIEW_PATH}"></iframe><iframe src="${OVERVIEW_PATH}"></iframe>`,
   [VIRTUAL_PATH]: virtualActivity,
+  [draft.path]: draft.html,
   [`/now/sow/record/incident/${"c".repeat(32)}`]: variantForm({ mode: "closed" }),
   [`/now/sow/record/incident/${"d".repeat(32)}`]: `<!doctype html><title>INC-SECRET</title><macroponent-${OTHER_ID} table="u_secret"><template shadowrootmode="closed"><div>secret text<sn-overview name="secret_field"><template shadowrootmode="open"><input value="secret value"></template></sn-overview></div></template></macroponent-${OTHER_ID}>`,
   "/incident_list.do": '<!doctype html><form id="incident_list.do"><table><tr><td>INC1</td></tr></table></form>',

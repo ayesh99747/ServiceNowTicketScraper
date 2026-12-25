@@ -56,16 +56,20 @@ export function recordWarnings(record: RecordSnapshot, prefs: TablePreferences):
   return [...record.warnings, `${subject} not been loaded by the page, so the value is unknown.`];
 }
 
-/** The selected fields, less the one that identifies the record in privacy mode. */
+/** The heading can be something else than the number, so the number is known by its name as well. */
+const NUMBER_FIELD = /^(?:u_)?(?:task_effective_|case_|ticket_|request_|record_)?number$/;
+const isIdentifier = ({ displayValue, identifiers }: RecordSnapshot, { name, value }: ExtractedField) =>
+  !!value && (value === displayValue || NUMBER_FIELD.test(name) || name === "sys_id" || !!identifiers?.includes(name));
+
+/** The selected fields, less those that identify the record in privacy mode. */
 export function includedFields(record: RecordSnapshot, prefs: TablePreferences): ExtractedField[] {
-  const identifies = (field: ExtractedField) => !!field.value && field.value === record.displayValue;
-  return selectedFields(prefs, record.fields).filter((field) => !(prefs.privacy && identifies(field)));
+  return selectedFields(prefs, record.fields).filter((field) => !(prefs.privacy && isIdentifier(record, field)));
 }
 
 /** The record's number or name, unless the user left out the field it comes from. */
 export function visibleIdentifier(record: RecordSnapshot, prefs: TablePreferences): string {
   const { displayValue, fields } = record;
-  const deselected = fields.some((field) => field.value === displayValue && !isSelected(prefs, field.name));
+  const deselected = fields.some((field) => isIdentifier(record, field) && displayValue.includes(field.value) && !isSelected(prefs, field.name));
   return prefs.privacy || deselected || !selectedFields(prefs, fields).length ? "" : displayValue;
 }
 

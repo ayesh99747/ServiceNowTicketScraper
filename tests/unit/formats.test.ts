@@ -100,3 +100,17 @@ test("lists attachments in every format, unless they were left out", () => {
 test("estimates tokens to two digits", () => {
   assert.deepEqual(["", "abcd", "a".repeat(4950), "記録".repeat(50)].map(estimateTokens), [0, 1, 1200, 100]);
 });
+
+test("privacy mode leaves out the number whatever the heading says", () => {
+  const field = (name: string, value: string) => ({ name, label: name, section: "Main", value });
+  const snapshot = record("x", { displayValue: "Incident summary", identifiers: ["u_ref"], fields: [field("number", "INC1234567"), field("u_ref", "REF-9"), field("state", "New")] });
+  const output = (choices: object) => renderMarkdown(buildExport(snapshot, { ...defaultPreferences(), ...choices }, context));
+  assert.doesNotMatch(output({ privacy: true }), /INC1234567|REF-9|Incident summary/);
+  assert.match(output({ privacy: true }), /New/);
+  assert.match(output({}), /INC1234567/);
+});
+
+test("a heading that contains a deselected number goes too", () => {
+  const snapshot = record("x", { displayValue: "INC1 - Printer", fields: [{ name: "number", label: "Number", section: "Main", value: "INC1" }, { name: "state", label: "State", section: "Main", value: "New" }] });
+  assert.doesNotMatch(renderMarkdown(buildExport(snapshot, { ...defaultPreferences(), exceptions: { number: false } }, context)), /INC1/);
+});

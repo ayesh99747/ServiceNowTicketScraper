@@ -22,7 +22,7 @@ test("never adds a field it has not seen, unless everything was selected", () =>
 test("updating it on another view keeps the fields that view lacks", () => {
   const original = preset(capture(only("description", "cmdb_ci"), incident));
   // Everything on this short form is selected, which must not turn into "every field".
-  const updated = capture(setSelected(applyPreset(original), "cause", true), form("description", "cause"), original);
+  const updated = capture(setSelected(applyPreset(original), "cause", true), form("description", "cause"));
   assert.deepEqual(updated.fields, ["description", "cause", "cmdb_ci"]);
 });
 test("notices edits, and that they were undone", () => {
@@ -45,4 +45,19 @@ test("requires a name of its own", () => {
   assert.match(nameProblem("  ", saved)!, /Enter/);
   assert.match(nameProblem(" troubleshooting ", saved)!, /already exists/);
   assert.equal(nameProblem("troubleshooting", saved, "Troubleshooting"), null);
+});
+test("a field deselected on one view stays so when saved from a view that lacks it", () => {
+  const original = preset(capture(only("description", "caller_id"), form("description", "caller_id")));
+  const without = setSelected(applyPreset(original), "caller_id", false);
+  assert.equal(differs(without, original, form("description")), true);
+  assert.deepEqual(capture(without, form("description")).fields, ["description"]);
+});
+test("the same goes for a preset that takes everything", () => {
+  const everything = preset(capture(defaultPreferences(), form("description", "caller_id")));
+  const without = setSelected(applyPreset(everything), "caller_id", false);
+  assert.equal(differs(without, everything, form("description")), true);
+  assert.equal(isSelected(applyPreset(preset(capture(without, form("description")))), "caller_id"), false);
+  // Ticking what this view has one by one does not take in fields of other views.
+  const oneByOne = setSelected(setAllSelected(applyPreset(everything), false), "description", true);
+  assert.equal(differs(oneByOne, everything, form("description")), true);
 });

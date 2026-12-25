@@ -47,6 +47,10 @@ Each adapter's `values.ts` holds an ordered list of readers. Each returns the di
 2. Add it to `tests/fixtures/pages.ts` with the value you expect in `tests/e2e/extraction.spec.ts`, or to their `workspace` counterparts.
 3. Write a reader and add it to `READERS`, above any more general reader that would claim the field first.
 
+## Identifying fields
+
+Privacy mode leaves out the field that matches `displayValue`, and those named like `number`. If your interface knows of others for a table, list their names in `identifiers`.
+
 ## Add an interface
 
 1. Create a folder in `src/content/adapters/` that exports an `ExtractionAdapter`:
@@ -66,7 +70,7 @@ Each adapter's `values.ts` holds an ordered list of readers. Each returns the di
 2. Add it to `adapters` in `registry.ts`.
 3. Add mock pages and tests.
 
-If the interface loads parts of a record on demand, mark missing fields `unread`, count missing entries in `activity.unread`, and implement `loadRest`. The popup then offers **Load the rest**.
+If the interface loads parts of a record on demand, mark missing fields `unread`, count missing entries in `activity.unread`, and implement `loadRest`, which returns `end` only if it saw all of the activity. The popup then offers **Load the rest**.
 
 ### Rules for adapters
 
@@ -86,5 +90,5 @@ The component names come from public code that reads live workspaces, and are li
 - **Shadow roots.** Selectors on the document do not reach inside web components. Use `deepElements`, `composedParent` and `readText` from `dom.ts`, which do. For an element's own shadow root use `shadowOf`, which also reads closed ones.
 - **One walk per look.** These pages can hold over 10,000 elements. For the whole page use `allElements`, which walks it once for everything inside `inOneScan`. Wrap costly lookups in `oncePerScan`.
 - **Several records in one page.** Records in other workspace tabs stay in the page, hidden. Always start from `findRecord`, which picks the one on screen.
-- **On-demand rendering.** An empty shell means "not loaded", not "empty". A field can be dropped again when it leaves the screen, so `merge.ts` keeps its value until the popup closes. Records are told apart by `url`, or by `draftKey` if unsaved. It does the same for activity entries, which have no ID, so they are matched by author, type, date and text.
+- **On-demand rendering.** An empty shell means "not loaded", not "empty". A field can be dropped again when it leaves the screen, so `merge.ts` keeps its value until the popup closes. Records are told apart by `url`, or by `draftKey` if unsaved. It does the same for activity entries, which have no ID, so they are matched by author, type, date and text, or by ID if the tile has one. Entries are only kept when scrolling can explain why they are missing, since one that was edited or removed must not come back.
 - **Codes and labels.** A dropdown's `value` attribute is the stored code. Read the text shown on it.

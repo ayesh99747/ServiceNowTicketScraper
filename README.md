@@ -134,7 +134,7 @@ Tick **Redact sensitive data** above the preview to replace sensitive values wit
 The words it goes by are English.
 
 - **Overlaps:** when one match is inside another, such as a password in an internal URL, the whole is replaced and named after the more serious one.
-- **Review:** everything found in the export is listed above the preview, and placeholders are highlighted. Click a placeholder in the list to find it in the preview, and again for the next place. Untick a value to leave it in. That lasts until you close the popup or move to another record.
+- **Review:** everything found in the export is listed above the preview, and placeholders are highlighted. Click a placeholder in the list to find it in the preview, and again for the next place. Untick a value to leave it in. That lasts until you close the popup, switch tabs, reload the page or move to another record.
 - **Sensitive fields:** the value is also replaced wherever comments, authors or field changes repeat it, even if you leave the field itself out. Mark **Caller**, for example, to hide the caller's name throughout. Only the full value is found elsewhere, so "Abel" alone would stay when the caller is "Abel Tuter". Values under four characters are only replaced in the field itself. A value the page has not loaded cannot be found elsewhere, so use **Load the rest** first.
 - **Settings:** redaction is off until you turn it on, and then stays on for every table. Presets do not change it. Each table has its own sensitive fields.
 - **Dates and ticket numbers** are left as they are. To hide ticket numbers, add a format such as `INC#######`.
@@ -155,7 +155,7 @@ The record is marked as **untrusted content**, and the LLM is told not to follow
 
 - **Fields** on every form tab, open or not. Fields hidden by a UI policy or client script, password fields and unsent comment drafts are left out. So are fields in a collapsed section when the form is not using tabs.
 - **Empty fields** are left out unless you choose **Include empty fields**.
-- **Attachments** are listed by name, with their size if the page shows it, unless you untick **Attachment names**. The files are never opened. Only those the page is showing can be listed, so in a workspace open the attachments panel first. No list does not mean there are no attachments.
+- **Attachments** are listed by name, with their size if the page shows it, unless you untick **Attachment names**. The files are never opened. Only those the page is showing can be listed, so in a workspace open the attachments panel first. Files that seem to belong to another record on screen are left out. No list does not mean there are no attachments.
 - **Activity** is listed oldest first. Every comment is headed "Customer-facing comment", whoever wrote it, and every work note "Internal work note". An entry of any other type keeps ServiceNow's own label and is never assumed to be customer-facing.
 - **Identifier:** the heading shows the record's number, unless you deselect that field or every field.
 - **Warnings** about the record or its activity are listed at the end of the export, so the LLM knows about the gaps.
@@ -164,7 +164,7 @@ The record is marked as **untrusted content**, and the LLM is told not to follow
 
 Deselecting a field does not remove its value from activity, where it can appear in a field change or in what someone wrote. **Privacy mode**, under Options, leaves out:
 
-- the record's number and link, even if the Number field is selected
+- the record's number and link, even if the Number field is selected and whatever the heading says
 - every field change, including those listed with a comment
 - entries of a type the extension does not recognise, since they may be field changes
 
@@ -181,6 +181,7 @@ You are warned when:
 - an email's body has not been expanded
 - the oldest entry is over a day newer than the record's Created date, if the form shows it
 - the form has no activity stream
+- more entries were collected than a workspace now says there are, so some may have been edited or removed
 - a workspace has not loaded some entries, shows them shortened, or only holds those near where you have scrolled to
 
 These are signs, not proof. ServiceNow does not always reveal that entries are missing, so no warning does not guarantee a complete history. The checks for a load control, a stated entry count and shortened posts rely mostly on English text, though workspaces sometimes have markers that do not depend on the language. In a workspace, the extension cannot tell whether an activity filter is on or the form has unsaved edits.

@@ -4,6 +4,8 @@ export const PORT_NAME = "record-snapshots";
 
 /** Sent by the content script in each frame, once on connect and again whenever its result changes. */
 export interface FrameReport {
+  /** Which load of which page this is, unique across tabs. Added on arrival, since a page cannot know it. */
+  documentId?: string;
   snapshot: RecordSnapshot | null;
   /** False for frames with no size, which the user cannot see. */
   visible: boolean;

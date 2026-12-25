@@ -2,7 +2,7 @@ import type { RecordSnapshot } from "../shared/types.ts";
 import { keepEntries } from "./adapters/workspace/history.ts";
 
 /** Empty for an unsaved record that cannot be told apart from another one. */
-const identityOf = ({ url, draftKey }: RecordSnapshot) => url || draftKey || "";
+export const identityOf = ({ url, draftKey }: RecordSnapshot) => url || draftKey || "";
 
 /**
  * Some interfaces drop fields and activity entries once they are scrolled out of view. Fills those gaps from the

@@ -35,8 +35,8 @@ export interface WorkspaceRecord {
   isFamiliar: boolean;
   /** Set when the form is on some other tab than Details, so may be only a summary. */
   formTab: FormTab | null;
-  /** Whether other forms are on screen too, in which case the largest was chosen. */
-  hasOtherForms: boolean;
+  /** Other forms on screen, in which case the largest was chosen. */
+  otherForms: Element[];
 }
 
 export const tagOf = (el: Element) => el.tagName.toLowerCase();
@@ -90,6 +90,24 @@ function containsDeep(ancestor: Element, el: Element): boolean {
   return false;
 }
 
+/**
+ * Whether something elsewhere on the page goes with this record. Not if it says it belongs to another
+ * one, or is nearer to another form than to this one. When in doubt that leaves it out.
+ */
+export function belongsTo({ form, otherForms, sysId }: WorkspaceRecord, el: Element): boolean {
+  for (let node: Element | null = el; node; node = composedParent(node)) {
+    // A file's own component may carry the ID of the file.
+    const owner = node.getAttribute("table") === "sys_attachment" ? null : node.getAttribute("sys-id");
+    if (owner && SYS_ID.test(owner) && node.getAttribute("table")) {
+      if (owner !== sysId) return false;
+      break;
+    }
+  }
+  let container = form;
+  for (let around = composedParent(form); around && !otherForms.some((other) => other === around || containsDeep(around!, other)); around = composedParent(around)) container = around;
+  return container === el || containsDeep(container, el);
+}
+
 /** The record a component was configured with, if it or a component around it says so. */
 export function identityOf(el: Element): { table: string; sysId: string } | null {
   for (let node: Element | null = el; node; node = composedParent(node)) {
@@ -133,7 +151,7 @@ function locateNow(doc: Document): WorkspaceRecord | null {
     isFamiliar: !!isKnown(best),
     formTab: detailsTabFor(doc, best.form, best.shells.filter((shell) => !isHidden(shell))),
     // Fields outside any form are grouped under the page itself, which is not another form.
-    hasOtherForms: forms.some(({ form }) => form !== best.form && !containsDeep(form, best.form) && !containsDeep(best.form, form)),
+    otherForms: forms.map(({ form }) => form).filter((form) => form !== best.form && !containsDeep(form, best.form) && !containsDeep(best.form, form)),
   };
 }
 
