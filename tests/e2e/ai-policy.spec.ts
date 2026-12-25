@@ -22,11 +22,9 @@ async function apply(panel: Popup, aiProviders?: object, copy?: object): Promise
   const mark = `Mark ${++marks}`;
   await panel.evaluate(`{
     chrome.storage.managed.get = async (name) => (${JSON.stringify({ aiProviders, copy, prompts: [{ name: mark, text: "x" }] })});
-    document.hasFocus = () => false;
     chrome.storage.local.set({ other: Math.random() });
   }`);
   await expect.poll(() => panel.evaluate(`[...document.querySelector("#prompt").options].some((o) => o.text.includes("${mark}")) && (!document.querySelector("#copy").disabled || !document.querySelector("#copy-reason").hidden)`)).toBe(true);
-  await panel.evaluate("document.hasFocus = () => true"); // Or it would take its own changes for those of another window.
 }
 const button = (panel: Popup, state: "disabled" | "hidden") => panel.evaluate(`document.querySelector("[data-chat=claude]").${state}`);
 const reason = (panel: Popup) => panel.evaluate("document.querySelector('#chats-reason').hidden ? '' : document.querySelector('#chats-reason-text').textContent");

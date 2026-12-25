@@ -78,14 +78,12 @@ test("applies what the organisation set, and does not let it be changed", async 
       redaction: { enabled: true, patterns: ["INC#######"], sensitiveFields: [{ table: "incident", fields: ["caller_id"] }] },
     };
     chrome.storage.managed.get = async () => policy;
-    document.hasFocus = () => false;
     chrome.storage.local.set({ other: 1 });
   }`);
   await expect.poll(() => panel.text("#preview")).toMatch(/^# Incident \[ID_1\]/);
   expect(await panel.text("#preview")).not.toContain("Abel Tuter");
   expect(await panel.evaluate("document.querySelector('[data-field=caller_id] .mark').disabled")).toBe(true);
   expect(await panel.evaluate("document.querySelector('#redact-policy').textContent")).toContain("INC#######");
-  await panel.evaluate("document.hasFocus = () => true");
 
   const choose = (id: string, text: string) =>
     panel.evaluate(`{ const s = document.querySelector("${id}"); s.value = [...s.options].find((o) => o.text === ${JSON.stringify(text)}).value; s.dispatchEvent(new Event("change")); }`);

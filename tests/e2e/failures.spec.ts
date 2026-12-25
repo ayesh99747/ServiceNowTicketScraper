@@ -52,7 +52,6 @@ test("shows no record when the settings or the policy cannot be read, until they
     await panel.evaluate(`{
       window.realGet = chrome.storage.${area}.get;
       chrome.storage.${area}.get = async () => { throw new Error("IO error"); };
-      document.hasFocus = () => false;
       chrome.storage.local.set({ other: Math.random() });
     }`);
     await expect.poll(() => panel.text("#message-title")).toBe(message);

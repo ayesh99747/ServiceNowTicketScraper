@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 import { readPolicy } from "../../src/shared/policy.ts";
 import { loadPresets, savePresets } from "../../src/shared/presets.ts";
 import { loadRedaction } from "../../src/shared/redact.ts";
-import { read, StorageError, write } from "../../src/shared/storage.ts";
+import { onChangeElsewhere, read, remove, StorageError, write } from "../../src/shared/storage.ts";
 
 const original = globalThis.chrome;
 afterEach(() => void (globalThis.chrome = original));
@@ -20,6 +20,36 @@ test("every failure arrives as an error with a message for the user", async () =
   // Such as when Chrome has just updated the extension.
   stub({});
   await assert.rejects(read("local", "x"), StorageError);
+});
+test("tells changes from elsewhere from its own", async () => {
+  let tell: (changes: object) => void = () => {};
+  let broken = false;
+  const set = async () => {
+    if (broken) throw new Error("IO error");
+  };
+  globalThis.chrome = { storage: { local: { set, remove: async () => {}, onChanged: { addListener: (listener: typeof tell) => (tell = listener) } } } } as unknown as typeof chrome;
+  let count = 0;
+  onChangeElsewhere(() => count++);
+  const isForeign = (key: string, newValue?: unknown) => {
+    const before = count;
+    tell({ [key]: { newValue } });
+    return count > before;
+  };
+  // News of two quick saves can come after both.
+  await write("local", { a: { y: 1, x: [2] } });
+  await write("local", { a: "second" });
+  assert.deepEqual([isForeign("a", { x: [2], y: 1 }), isForeign("a", "second")], [false, false]);
+  assert.equal(isForeign("a", "second"), true); // Once each.
+  assert.equal(isForeign("b", 1), true);
+  // Saving what is already there brings no news, which must not hide what comes after.
+  await write("local", { a: "second" });
+  await write("local", { a: "third" });
+  assert.deepEqual([isForeign("a", "third"), isForeign("a", "second")], [false, true]);
+  await remove("local", "a");
+  assert.equal(isForeign("a"), false);
+  broken = true;
+  await assert.rejects(write("local", { a: 1 }), StorageError);
+  assert.equal(isForeign("a", 1), true);
 });
 test("a policy that cannot be read is not taken for none, since it may enforce redaction", async () => {
   const get = async () => ({});

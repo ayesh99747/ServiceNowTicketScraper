@@ -5,6 +5,7 @@ import { $ } from "./dom.ts";
 import { changeOutput, copyExport, exportNow, loadOutputSettings, renderOutput, setUpExport, showExport } from "./export-controller.ts";
 import { followLast, readLast } from "./last-export.ts";
 import { setUpLoading, showPageStatus } from "./load-panel.ts";
+import { onChangeElsewhere } from "../shared/storage.ts";
 import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
 import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
 import { clearRecord, renderRecord, setUpPreferences, turnOnRequired } from "./preferences-controller.ts";
@@ -177,9 +178,7 @@ async function start(): Promise<void> {
       },
     });
     // Another window's panel may change the same settings. Saving over them from old copies would lose them.
-    chrome.storage.local.onChanged.addListener(() => {
-      if (!document.hasFocus()) reloadSettings();
-    });
+    onChangeElsewhere(reloadSettings);
   }
   const [tab] = await chrome.tabs.query({ active: true, windowId });
   if (tab?.id === undefined) showMessage("This page can't be read");

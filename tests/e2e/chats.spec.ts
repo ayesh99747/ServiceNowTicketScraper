@@ -188,7 +188,7 @@ test.describe("only into the chat that was opened", () => {
     await serve(extension);
     const panel = await extension.openPanel();
     await expect.poll(() => panel.text("#title")).toBe("INC0010001");
-    await panel.evaluate("{ chrome.storage.managed.get = async () => { throw new Error('IO error'); }; document.hasFocus = () => false; chrome.storage.local.set({ other: 1 }); window.copies = 0; navigator.clipboard.writeText = async () => void window.copies++; }");
+    await panel.evaluate("{ chrome.storage.managed.get = async () => { throw new Error('IO error'); }; chrome.storage.local.set({ other: 1 }); window.copies = 0; navigator.clipboard.writeText = async () => void window.copies++; }");
     await expect.poll(() => panel.text("#message-title")).toBe("Your organisation's settings could not be read.");
     await panel.click("[data-chat=claude]");
     await panel.click("#copy");
@@ -223,7 +223,7 @@ test("offers only the chats the organisation allows", async ({ extension }, info
   await expect.poll(() => panel.text("#title")).toBe("INC0010001");
   const shown = () => panel.evaluate("[...document.querySelectorAll('#chats [data-chat]')].filter((b) => b.offsetParent).map((b) => b.dataset.chat)");
   expect(await shown()).toHaveLength(4);
-  const setPolicy = (chats: unknown) => panel.evaluate(`{ chrome.storage.managed.get = async () => (${JSON.stringify(chats ? { aiProviders: { allowed: chats } } : {})}); document.hasFocus = () => false; chrome.storage.local.set({ other: Math.random() }); }`);
+  const setPolicy = (chats: unknown) => panel.evaluate(`{ chrome.storage.managed.get = async () => (${JSON.stringify(chats ? { aiProviders: { allowed: chats } } : {})}); chrome.storage.local.set({ other: Math.random() }); }`);
   await setPolicy(["copilot"]);
   await expect.poll(shown).toEqual(["copilot"]);
   await info.attach("one-chat", { body: await panel.screenshot(), contentType: "image/png" });

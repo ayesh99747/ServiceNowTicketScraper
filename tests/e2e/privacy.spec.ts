@@ -103,7 +103,6 @@ test("an organisation can enforce redaction", async ({ extension }, info) => {
   const apply = (redaction: object) =>
     panel.evaluate(`{
       chrome.storage.managed.get = async () => ({ redaction: ${JSON.stringify(redaction)} });
-      document.hasFocus = () => false;
       chrome.storage.local.set({ other: Math.random() });
     }`);
   await apply({ enforced: true, suggestedFields: ["state"] });

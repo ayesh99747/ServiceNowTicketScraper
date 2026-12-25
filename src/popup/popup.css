@@ -113,6 +113,8 @@ footer { border-top: 1px solid var(--line); }
 .toolbar input, .toolbar select { min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 .toolbar input { flex: 1 1 120px; }
 .toolbar select { flex: none; width: 128px; }
+/* Room for the longer label, so that the row does not wrap, and the list jump, when it changes. */
+[data-widest]::after { content: attr(data-widest); display: block; height: 0; overflow: hidden; visibility: hidden; }
 #no-fields { margin: 0; padding: 12px 14px; }
 
 fieldset { min-width: 0; margin: 0; padding: 0 0 6px; border: 0; }

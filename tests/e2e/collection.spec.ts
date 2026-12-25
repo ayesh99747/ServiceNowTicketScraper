@@ -163,9 +163,8 @@ test("the organisation's rules hold for every record in it", async ({ extension 
   let marks = 0;
   const apply = async (policy: object) => {
     const mark = `Mark ${++marks}`;
-    await panel.evaluate(`{ const policy = ${JSON.stringify({ ...policy, prompts: [{ name: mark, text: "x" }] })}; chrome.storage.managed.get = async (name) => policy; document.hasFocus = () => false; chrome.storage.local.set({ other: Math.random() }); }`);
+    await panel.evaluate(`{ const policy = ${JSON.stringify({ ...policy, prompts: [{ name: mark, text: "x" }] })}; chrome.storage.managed.get = async (name) => policy; chrome.storage.local.set({ other: Math.random() }); }`);
     await expect.poll(() => panel.evaluate(`[...document.querySelector("#prompt").options].some((o) => o.text.includes("${mark}"))`)).toBe(true);
-    await panel.evaluate("document.hasFocus = () => true");
   };
   const reason = () => panel.evaluate("document.querySelector('#chats-reason').hidden ? '' : document.querySelector('#chats-reason-text').textContent");
 
