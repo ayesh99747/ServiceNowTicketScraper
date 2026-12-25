@@ -183,3 +183,30 @@ test("writes a timeline, which does not count as an export of the record", async
   await expect.poll(() => popup.evaluate("document.querySelector('#format').value")).toBe("timeline");
   await info.attach("timeline-popup", { body: await popup.screenshot(), contentType: "image/png" });
 });
+
+test("a copy that ends after the user went elsewhere counts for the record it was of", async ({ extension }) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  const panel = await ready(await extension.openPanel());
+  await panel.evaluate("{ navigator.clipboard.writeText = (text) => new Promise((done) => { window.finish = () => done(window.copies.push(text)); }); }");
+  const lasts = () => panel.evaluate<string[]>("chrome.storage.session.get().then((all) => Object.keys(all).filter((key) => key.startsWith('lastExport:')))");
+  const tabId = await panel.evaluate<number>("chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => tab.id)");
+
+  await panel.click("#copy");
+  const other = await extension.context.newPage();
+  await expect.poll(() => panel.evaluate("document.querySelector('#record').hidden")).toBe(true);
+  await panel.evaluate("window.finish()");
+  await expect.poll(lasts).toEqual([`lastExport:${tabId}`]);
+  await other.close();
+  await extension.page.bringToFront();
+  await expect.poll(() => panel.text("#title")).toBe("INC0010001");
+  await expect.poll(() => isOffered(panel)).toBe(true);
+
+  // To another record in the same tab.
+  await panel.click("#copy");
+  await extension.page.goto(`${extension.url}/problem.do`);
+  await expect.poll(() => panel.text("#title")).toBe("PRB001");
+  await panel.evaluate("window.finish()");
+  await expect.poll(() => panel.evaluate("window.copies.length")).toBe(2);
+  expect(await panel.text("#status")).toBe("");
+  expect(await isOffered(panel)).toBe(false);
+});

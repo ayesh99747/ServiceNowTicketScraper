@@ -1,4 +1,4 @@
-import { parseTimestamp, type DateFormat } from "../../shared/chronology.ts";
+import { parseTimestamp, type DateFormat } from "../../shared/activity/chronology.ts";
 
 /** Signs of missing activity that mean the same in every interface. */
 

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { readPolicy } from "../../src/shared/policy.ts";
+import { readPolicy } from "../../src/shared/policy/policy.ts";
 import { loadPresets, savePresets } from "../../src/shared/presets.ts";
-import { loadRedaction } from "../../src/shared/redact.ts";
+import { loadRedaction } from "../../src/shared/privacy/redact.ts";
 import { onChangeElsewhere, read, remove, StorageError, write } from "../../src/shared/storage.ts";
 
 const original = globalThis.chrome;

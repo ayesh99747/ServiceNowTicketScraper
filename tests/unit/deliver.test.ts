@@ -32,7 +32,7 @@ test("explains itself on every page it may reach, without repeating it at every 
   };
   try {
     const facts = { tables: ["incident"], redacted: false, privacy: false, workNotes: 0, reviewed: false };
-    const done = deliver(CHATS[1]!, { id: "1", chatId: "claude", tabId: 2, text: "x", copied: true, facts, last: null }, new AbortController().signal, async () => true);
+    const done = deliver(CHATS[1]!, { id: "1", chatId: "claude", tabId: 2, text: "x", copied: true, rules: "", facts, last: null }, new AbortController().signal, async () => true);
     await new Promise((ready) => setImmediate(ready));
     await pass(CHAT.explainAfter - CHAT.poll);
     assert.equal(notes.length, 0);

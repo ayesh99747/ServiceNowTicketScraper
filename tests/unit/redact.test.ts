@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildExport } from "../../src/shared/export.ts";
-import { renderMarkdown } from "../../src/shared/markdown.ts";
+import { buildExport } from "../../src/shared/export/export.ts";
+import { renderMarkdown } from "../../src/shared/export/markdown.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
-import { findingsIn } from "../../src/shared/findings.ts";
-import { canLeaveIn, defaultRedaction, noPolicy, parseDomains, parseFieldNames, parsePatterns, redactRecord, Search, suggestFields, withPolicy } from "../../src/shared/redact.ts";
+import { findingsIn } from "../../src/shared/privacy/findings.ts";
+import { canLeaveIn, defaultRedaction, noPolicy, parseDomains, parseFieldNames, parsePatterns, redactRecord, Search, suggestFields, withPolicy } from "../../src/shared/privacy/redact.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 
 const field = (name: string, value: string, label = name) => ({ name, label, section: "Main", value });

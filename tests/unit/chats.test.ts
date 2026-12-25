@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { CHATS, isChat } from "../../src/shared/chats.ts";
+import { noPolicy } from "../../src/shared/privacy/redact.ts";
 
 test("has access to exactly the sites the buttons use, from the start", () => {
   const manifest = JSON.parse(readFileSync("src/manifest.json", "utf8"));
@@ -58,7 +59,7 @@ test("follows a request from acceptance to its end", async () => {
   } as unknown as typeof chrome;
   const settle = () => new Promise((done) => setTimeout(done, 20));
   const send = (message: object) => new Promise((answer) => void (onMessage(message, {}, answer) === true || answer("ignored")));
-  const ask = (id: string, chatId = "claude", tabId = 1) => send({ type: "open-chat", request: { id, chatId, tabId, text: "x", copied: true, facts: { ...facts } } });
+  const ask = (id: string, chatId = "claude", tabId = 1) => send({ type: "open-chat", request: { id, chatId, tabId, text: "x", copied: true, facts: { ...facts }, rules: noPolicy().rules } });
   const waiting = () => Object.values(session).map(({ id }) => id);
   const log = console.error;
   try {

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RecordSession, type TableSettings } from "../../src/popup/record-session.ts";
-import { noNarrowing, selectEntries } from "../../src/shared/activity-filter.ts";
-import { buildExport, describeExport } from "../../src/shared/export.ts";
-import { renderJson } from "../../src/shared/json.ts";
-import { changesSince, isOf, type LastExport, markOf, remember, type Scope } from "../../src/shared/last-export.ts";
+import { RecordSession, type TableSettings } from "../../src/popup/session/record-session.ts";
+import { noNarrowing, selectEntries } from "../../src/shared/activity/activity-filter.ts";
+import { buildExport, describeExport } from "../../src/shared/export/export.ts";
+import { renderJson } from "../../src/shared/export/json.ts";
+import { changesSince, isOf, type LastExport, markOf, remember, type Scope } from "../../src/shared/export/last-export.ts";
 import { defaultPreferences, type TablePreferences } from "../../src/shared/preferences.ts";
-import { defaultRedaction, noPolicy, redactRecord } from "../../src/shared/redact.ts";
+import { defaultRedaction, noPolicy, redactRecord } from "../../src/shared/privacy/redact.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 
 const comment = (text: string, more: Partial<ActivityEntry> = {}): ActivityEntry => ({ kind: "comment", label: "Comments", author: "Abel", timestamp: "2026-01-01 10:00:00", text, changes: [], ...more });
@@ -96,7 +96,7 @@ test("changes stay on show after they were exported, until the record changes", 
   const shown = () => holds(doc(session.current!.record, session.last!, session.scope as "changes"))[1];
   const exportIt = () => {
     const { record: r, prefs } = session.current!;
-    session.exportedAs({ ...remember({ record: r, identity: session.recordId, prefs, selection: select(r, prefs), scope: session.scope, findings: [], at }, session.latest) });
+    session.exportedAs({ ...remember({ record: r, identity: session.recordId, prefs, selection: select(r, prefs), scope: session.scope, findings: [], at }, session.latest) }, session.scope);
   };
   session.receive(record({ a: "1" }, [comment("One")]), on);
   await session.load(async () => settings);

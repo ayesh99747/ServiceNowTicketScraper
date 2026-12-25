@@ -5,7 +5,7 @@
 ```
 popup.ts ── page-connection.ts ──(one port per frame)── content/index.ts
    │                                                         │
-shared/export.ts, preferences.ts                    adapters/registry.ts
+shared/export/, preferences.ts                      adapters/registry.ts
                                                              │
                                          adapters/classic/, adapters/workspace/
 ```
@@ -19,17 +19,29 @@ The popup, in `src/popup`, is split by responsibility:
 | File | Responsibility |
 | --- | --- |
 | `popup.ts` | Follows the tab, and shows its record or why there is none |
-| `record-session.ts` | Holds the record and everything that belongs to it alone: its table's settings, the values left in, the activity filters and the text to copy |
-| `preferences-controller.ts` | Applies and saves choices: fields, options, activity and redaction |
-| `preset-controller.ts` | Saves, applies, imports and exports presets |
-| `export-controller.ts` | Writes the export, shows it and copies it |
-| `summary-bar.ts` | Says what the export holds, above the buttons |
-| `collection-controller.ts` | Adds records to the collection of an instance, and changes what is in it |
+| `session/record-session.ts` | Holds the record and everything that belongs to it alone: its table's settings, the values left in, the activity filters and the export on show |
+| `session/export-snapshot.ts` | Writes an export, together with everything that has to be known to use it |
+| `session/last-export.ts` | Keeps what was last exported from the tab |
+| `controllers/preferences-controller.ts` | Applies and saves choices: fields, options, activity and redaction |
+| `controllers/preset-controller.ts` | Saves, applies, imports and exports presets |
+| `controllers/export-controller.ts` | Shows the export and copies it |
+| `controllers/collection-controller.ts` | Adds records to the collection of an instance, and changes what is in it |
 | `view.ts` | Which part is on show: the record, a message or the collection |
 | `problems.ts` | Tells the user when something went wrong |
-| `*-panel.ts`, `*-bar.ts`, `field-list.ts`, `privacy-intro.ts` | Draw one part of the window each, and report what the user does |
+| `components/` | Draw one part of the window each, and report what the user does |
 
 Keep anything that belongs to one record in the session, which drops it when the record changes. `session.current` is null while settings load, and nothing may be shown or copied then. After waiting for anything, check `session.isAt(place)` before applying the result, because the user may have moved on.
+
+`src/shared` holds what does not depend on the popup's window, by subject: `export/`, `activity/`, `privacy/`, `policy/` and `collection/`. What serves several of them, such as `storage.ts` and `types.ts`, is beside those folders.
+
+### Using an export
+
+Everything that shows an export or lets it out takes an `ExportSnapshot`: the preview, the summary, copying, the chats and what is remembered of it. It says which tab and record it is from, the redaction rules it was written under, and what the policies go by. It is never changed, only taken again.
+
+- Pass the snapshot on rather than reading the session again after waiting, since the user may be on another record by then. `isOnShow` in `export-controller.ts` tells whether they are.
+- `takeRecord` and `takeCollection` change nothing and do not touch the window, so they can be tested without a browser.
+- Adding to a collection uses the snapshot's selection and rules but not its text, because a value must get the placeholder it has in the rest of the collection.
+- The background script compares `rules` with the organisation's rules of the moment before it opens a chat and again before it pastes.
 
 ### When something fails
 
@@ -58,7 +70,7 @@ Both adapters are split the same way:
 
 ## Add or change an export format
 
-`buildExport` in `src/shared/export.ts` decides what an export says: which fields and entries, the counts and the warnings. `markdown.ts`, `plain-text.ts` and `json.ts` beside it only decide how that is written. For a new format, add a renderer, list it in `RENDERERS` in `export-controller.ts`, `FORMATS` in `prompts.ts` and `FORMAT_NAMES` in `output-bar.ts`, and add the option to `popup.html`.
+`buildExport` in `src/shared/export/export.ts` decides what an export says: which fields and entries, the counts and the warnings. `markdown.ts`, `plain-text.ts` and `json.ts` beside it only decide how that is written. For a new format, add a renderer, list it in `RENDERERS` in `src/popup/session/export-snapshot.ts`, `FORMATS` in `prompts.ts` and `FORMAT_NAMES` in `output-bar.ts`, and add the option to `popup.html`.
 
 `timeline.ts` is different: `buildTimeline` puts the entries of one or more documents in one order, and works out the time between them. `forTimeline` leaves in a document only what a timeline says, so that nothing else is counted or redacted for it. Which changes to point out is in `WATCHED` in `activity-filter.ts`.
 
@@ -66,15 +78,15 @@ Record text must never be able to pass for the export's own structure, and place
 
 ## Exporting only changes
 
-`src/shared/last-export.ts` turns what was exported into fingerprints, and later says which parts are not among them. It works on the record as read, before redaction. Anything new in an export that can change over time needs a fingerprint there and a filter in `buildExport`, or it will be repeated or, worse, silently missing. When in doubt, count something as changed. The record's text must never be part of what is stored.
+`src/shared/export/last-export.ts` turns what was exported into fingerprints, and later says which parts are not among them. It works on the record as read, before redaction. Anything new in an export that can change over time needs a fingerprint there and a filter in `buildExport`, or it will be repeated or, worse, silently missing. When in doubt, count something as changed. The record's text must never be part of what is stored.
 
 ## The collection
 
-`src/shared/collection.ts` holds each record as the `ExportDocument` it would have been exported as, already filtered and redacted, and never the `RecordSnapshot`. A field added to `ExportDocument` must therefore survive JSON, or be converted as `exportedAt` is. `mark` is a fingerprint of the whole record, to tell when the page has moved on. The collection borrows the record's frame in the popup: `record-only` and `collection-only` in `popup.html` say what differs, and `renderOutput` and `exportNow` serve whichever is on show. Anything that decides what may leave must hold for every record in it, as `PasteFacts` does.
+`src/shared/collection/collection.ts` holds each record as the `ExportDocument` it would have been exported as, already filtered and redacted, and never the `RecordSnapshot`. A field added to `ExportDocument` must therefore survive JSON, or be converted as `exportedAt` is. `mark` is a fingerprint of the whole record, to tell when the page has moved on. The collection borrows the record's frame in the popup: `record-only` and `collection-only` in `popup.html` say what differs, and `renderOutput` and `exportNow` in `export-controller.ts` serve whichever is on show. Anything that decides what may leave must hold for every record in it, as `PasteFacts` does.
 
 ## Add something to detect
 
-`src/shared/detect.ts` finds sensitive text and `src/shared/redact.ts` replaces it. Both work on the snapshot, so they need nothing from an adapter. To detect something new, add a pattern to an existing kind, or a new entry in `KINDS` with a placeholder name in `redact.ts` and a label in `src/popup/redaction-panel.ts`. Add what it should find to `tests/unit/detect.test.ts`, and similar harmless text to its "leaves ordinary ticket text alone" test. Avoid nested repetition in patterns, since they run on every change to the page. `npm run bench` times redaction and activity merging on large made-up records, and `node scripts/bench.mjs <folder>` does the same for another copy of the project, to compare.
+`src/shared/privacy/detect.ts` finds sensitive text and `src/shared/privacy/redact.ts` replaces it. Both work on the snapshot, so they need nothing from an adapter. To detect something new, add a pattern to an existing kind, or a new entry in `KINDS` with a placeholder name in `redact.ts` and a label in `src/popup/components/redaction-panel.ts`. Add what it should find to `tests/unit/detect.test.ts`, and similar harmless text to its "leaves ordinary ticket text alone" test. Avoid nested repetition in patterns, since they run on every change to the page. `npm run bench` times redaction and activity merging on large made-up records, and `node scripts/bench.mjs <folder>` does the same for another copy of the project, to compare.
 
 ## Fix or add a field type
 
@@ -88,7 +100,7 @@ Each adapter's `values.ts` holds an ordered list of readers. Each returns the di
 
 `src/shared/chats.ts` lists the chats: where each opens and which addresses it may redirect to. `src/background/editors.ts` says where each keeps its chat box. Add the same addresses to `host_permissions` in the manifest, a logo named after the `id` to `src/popup/logos`, and the `id` to `aiProviders` in `src/managed-schema.json`, so that organisations can choose it. If a site changes and pasting stops working, look at its selectors in `editors.ts` first. Without a match nothing is pasted, since any other box could be a feedback form or a draft. List the addresses of existing conversations there too, so that a record never ends up in one.
 
-What an organisation requires is decided in one place, `obstacles` in `src/shared/ai-policy.ts`. The popup uses it to explain what is missing, and the background script asks it again before it opens a chat and right before it pastes, so a new rule needs to go there and nowhere else. Copying has its own rule in `src/shared/copy-policy.ts`, so anything new that puts a record on the clipboard must ask `isCopyable` first. A mistake in a policy must make it stricter, never looser.
+What an organisation requires is decided in one place, `obstacles` in `src/shared/policy/ai-policy.ts`. The popup uses it to explain what is missing, and the background script asks it again before it opens a chat and right before it pastes, so a new rule needs to go there and nowhere else. Copying has its own rule in `src/shared/policy/copy-policy.ts`, so anything new that puts a record on the clipboard must ask `isCopyable` first. A mistake in a policy must make it stricter, never looser.
 
 The popup closes when a tab opens, so the background script does the pasting. `requests.ts` there follows each request from being accepted to its end, including the wait if Chrome has to ask for access, and `deliver.ts` opens the tab and waits for the chat box. `paste.ts` must never press a key, click or submit. It sends a paste event rather than typing, because an editor can take a typed line break for Enter.
 
@@ -122,7 +134,7 @@ If the interface loads parts of a record on demand, mark missing fields `unread`
 - Only read. Do not click, focus or fetch, and do not keep record data between calls. Scroll only in `loadRest`, and restore the position afterwards. The one click, on the Details tab, is made by `openForm` in `src/content/index.ts` when the user asks.
 - Use stable names for `field.name`, because saved choices depend on them. Use the platform's column names where the page has them, so choices carry over between interfaces.
 - Return displayed values, never a bare sys_id.
-- Return entries oldest first. `resolveChronology` in `src/shared/chronology.ts` handles the date formats.
+- Return entries oldest first. `resolveChronology` in `src/shared/activity/chronology.ts` handles the date formats.
 - Mark an entry `comment` only when you are sure customers can see it. Otherwise use `other`, which keeps ServiceNow's label.
 - Put anything that makes the export less trustworthy in `warnings`.
 

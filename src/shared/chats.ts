@@ -1,5 +1,5 @@
-import type { PasteFacts } from "./ai-policy.ts";
-import type { LastExport } from "./last-export.ts";
+import type { PasteFacts } from "./policy/ai-policy.ts";
+import type { LastExport } from "./export/last-export.ts";
 
 export type ChatId = "chatgpt" | "claude" | "gemini" | "copilot";
 
@@ -48,6 +48,8 @@ export interface ChatRequest {
   /** Whether the text was put on the clipboard too, which the organisation can rule out. Sent before it is known to have worked. */
   copied: boolean;
   facts: PasteFacts;
+  /** The organisation's rules for redaction that the text was written under. */
+  rules: string;
   /** Becomes the tab's last export once the text was pasted, and not if it never was. Null for a collection. */
   last: LastExport | null;
 }

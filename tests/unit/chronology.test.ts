@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseTimestamp, resolveChronology } from "../../src/shared/chronology.ts";
+import { parseTimestamp, resolveChronology } from "../../src/shared/activity/chronology.ts";
 
 const order = (...timestamps: string[]) => resolveChronology(timestamps);
 

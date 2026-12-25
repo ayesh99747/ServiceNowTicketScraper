@@ -1,4 +1,4 @@
-import type { DateFormat } from "../../../shared/chronology.ts";
+import type { DateFormat } from "../../../shared/activity/chronology.ts";
 import { isHidden, readText, singleLine } from "../../dom.ts";
 import { creationGapWarning, entryLimitWarning, plural } from "../history.ts";
 

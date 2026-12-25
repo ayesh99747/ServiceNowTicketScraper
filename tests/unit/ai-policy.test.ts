@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
-import { isClear, loadAiPolicy, obstacles, type PasteFacts } from "../../src/shared/ai-policy.ts";
-import { isCopyable, loadUncopyable } from "../../src/shared/copy-policy.ts";
+import { isClear, loadAiPolicy, obstacles, type PasteFacts } from "../../src/shared/policy/ai-policy.ts";
+import { isCopyable, loadUncopyable } from "../../src/shared/policy/copy-policy.ts";
 import { CHATS } from "../../src/shared/chats.ts";
 
 const original = globalThis.chrome;
@@ -62,6 +62,6 @@ test("blocks copying by table, apart from the rules for chats", async () => {
 test("the schema for administrators names the same settings and chats", () => {
   const { properties } = JSON.parse(readFileSync("src/managed-schema.json", "utf8")).properties.aiProviders;
   assert.deepEqual(properties.allowed.items.enum, CHATS.map(({ id }) => id));
-  const source = readFileSync("src/shared/ai-policy.ts", "utf8");
+  const source = readFileSync("src/shared/policy/ai-policy.ts", "utf8");
   for (const name of Object.keys(properties)) assert.match(source, new RegExp(`\\b${name}\\b`));
 });

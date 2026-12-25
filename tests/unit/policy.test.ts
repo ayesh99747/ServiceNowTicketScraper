@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { allPrompts, loadOutput, savePrompts } from "../../src/shared/prompts.ts";
-import { loadAiPolicy } from "../../src/shared/ai-policy.ts";
-import { currentRules, loadRedaction, withPolicy } from "../../src/shared/redact.ts";
+import { allPrompts, loadOutput, savePrompts } from "../../src/shared/export/prompts.ts";
+import { loadAiPolicy } from "../../src/shared/policy/ai-policy.ts";
+import { currentRules, loadRedaction, withPolicy } from "../../src/shared/privacy/redact.ts";
 
 const original = globalThis.chrome;
 afterEach(() => void (globalThis.chrome = original));

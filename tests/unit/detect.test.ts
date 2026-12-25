@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { detect, KINDS, mergeSpans, type DetectOptions, type Kind } from "../../src/shared/detect.ts";
+import { detect, KINDS, mergeSpans, type DetectOptions, type Kind } from "../../src/shared/privacy/detect.ts";
 
 const all = Object.fromEntries(KINDS.map((kind) => [kind, true])) as Record<Kind, boolean>;
 const options: DetectOptions = { kinds: all, patterns: ["EMP-####", "@@######"], domains: ["acme.example", "dev1.service-now.com"], values: ["Abel Tuter"] };

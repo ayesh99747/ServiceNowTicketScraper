@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RecordSession, type TableSettings } from "../../src/popup/record-session.ts";
-import { selectEntries } from "../../src/shared/activity-filter.ts";
+import type { RecordExport } from "../../src/popup/session/export-snapshot.ts";
+import { RecordSession, type TableSettings } from "../../src/popup/session/record-session.ts";
+import { selectEntries } from "../../src/shared/activity/activity-filter.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
-import { defaultRedaction, noPolicy } from "../../src/shared/redact.ts";
+import { defaultRedaction, noPolicy } from "../../src/shared/privacy/redact.ts";
 import type { RecordSnapshot } from "../../src/shared/types.ts";
 
 const record = (url: string, table = "incident", value = "a@b.com"): RecordSnapshot => ({
@@ -14,6 +15,7 @@ const record = (url: string, table = "incident", value = "a@b.com"): RecordSnaps
 const settings = (more: Partial<TableSettings> = {}): TableSettings => ({
   prefs: defaultPreferences(), presets: [], pinned: new Set(), sensitiveFields: new Set(), policy: noPolicy(), redaction: { ...defaultRedaction(), enabled: true }, ...more,
 });
+const taken = { text: "of 1" } as RecordExport;
 const on = { instance: "dev1", documentId: "d" };
 async function opened(first = record("1")) {
   const session = new RecordSession();
@@ -26,8 +28,8 @@ const emailIn = (session: RecordSession) => session.redacted(session.current!).r
 test("has nothing to copy until the settings are there", async () => {
   const session = new RecordSession();
   session.receive(record("1"), on);
-  session.exported = "left over";
-  assert.deepEqual([session.current, session.exported], [null, ""]);
+  session.snapshot = taken;
+  assert.deepEqual([session.current, session.snapshot], [null, null]);
   await session.load(async () => settings());
   assert.deepEqual(session.current!.place, { table: "incident", instance: "dev1" });
 });
@@ -36,18 +38,18 @@ test("keeps choices while the same record is read again, and drops them for the 
   const { key } = session.redacted(session.current!).findings[0]!;
   session.keep(key, true);
   session.narrow({ author: "Abel" });
-  session.exported = "of 1";
+  session.snapshot = taken;
   assert.equal(emailIn(session), "a@b.com");
   // The page can lose the record for a moment while it rebuilds it.
   session.receive(null, on);
-  assert.deepEqual([session.current, session.exported], [null, ""]);
+  assert.deepEqual([session.current, session.snapshot], [null, null]);
   assert.equal(session.receive(record("1"), on).isOtherRecord, false);
   await session.load(async () => settings());
   assert.deepEqual([emailIn(session), session.narrowing.author], ["a@b.com", "Abel"]);
 
-  session.exported = "of 1";
+  session.snapshot = taken;
   assert.deepEqual(session.receive(record("2"), on), { isOtherRecord: true, isOtherTable: false });
-  assert.deepEqual([emailIn(session), session.narrowing.author, session.exported], ["[EMAIL_1]", null, ""]);
+  assert.deepEqual([emailIn(session), session.narrowing.author, session.snapshot], ["[EMAIL_1]", null, null]);
 });
 test("tells unsaved records apart by their page, and forgets when another tab is shown", async () => {
   const session = await opened(record(""));
@@ -100,9 +102,10 @@ test("holds none of a record's text after it is left", async () => {
     const session = await opened();
     const { current } = session;
     const before = session.redacted(current!);
+    session.snapshot = taken;
     assert.equal(session.redacted(current!), before);
     depart(session);
-    assert.equal(session.exported, "");
+    assert.equal(session.snapshot, null);
     assert.notEqual(session.redacted(current!), before);
   }
 });

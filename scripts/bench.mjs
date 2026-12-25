@@ -5,10 +5,10 @@ import { pathToFileURL } from "node:url";
 const root = resolve(process.argv[2] ?? ".");
 const load = (path) => import(pathToFileURL(resolve(root, "src", path)).href);
 const { buildHistory, keepEntries } = await load("content/adapters/workspace/history.ts");
-const { defaultRedaction, redactRecord, Search } = await load("shared/redact.ts");
-const { findingsIn } = await load("shared/findings.ts");
-const { buildExport } = await load("shared/export.ts");
-const { renderMarkdown } = await load("shared/markdown.ts");
+const { defaultRedaction, redactRecord, Search } = await load("shared/privacy/redact.ts");
+const { findingsIn } = await load("shared/privacy/findings.ts");
+const { buildExport } = await load("shared/export/export.ts");
+const { renderMarkdown } = await load("shared/export/markdown.ts");
 const { defaultPreferences } = await load("shared/preferences.ts");
 
 /** The middle of several runs, after one to warm up. */

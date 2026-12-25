@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { splitCode } from "../../src/shared/code-blocks.ts";
-import { buildExport } from "../../src/shared/export.ts";
-import { renderJson } from "../../src/shared/json.ts";
-import { escapeInline, renderMarkdown } from "../../src/shared/markdown.ts";
-import { renderText } from "../../src/shared/plain-text.ts";
+import { splitCode } from "../../src/shared/export/code-blocks.ts";
+import { buildExport } from "../../src/shared/export/export.ts";
+import { renderJson } from "../../src/shared/export/json.ts";
+import { escapeInline, renderMarkdown } from "../../src/shared/export/markdown.ts";
+import { renderText } from "../../src/shared/export/plain-text.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
-import { estimateTokens } from "../../src/shared/tokens.ts";
+import { estimateTokens } from "../../src/shared/export/tokens.ts";
 import type { RecordSnapshot } from "../../src/shared/types.ts";
 
 const record = (description: string, more: Partial<RecordSnapshot> = {}): RecordSnapshot => ({

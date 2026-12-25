@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { useChatBox } from "../../src/background/paste.ts";
 import { CHAT } from "../../src/shared/limits.ts";
+import { noPolicy } from "../../src/shared/privacy/redact.ts";
 
 test("a change of the organisation's rules stops a record that waits to be pasted", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   let policy: unknown = {};
+  let redaction: unknown;
   let onPolicy = () => {};
   /** What the page holds. */
   let look = "missing";
@@ -19,7 +21,7 @@ test("a change of the organisation's rules stops a record that waits to be paste
     runtime: { onMessage: { addListener: (listener: typeof onMessage) => (onMessage = listener) }, sendMessage: async ({ outcome }: { outcome: string }) => void told.push(outcome) },
     permissions: { onAdded: nothing, contains: async () => true },
     storage: {
-      managed: { get: async () => (policy === null ? Promise.reject(new Error("IO error")) : { aiProviders: policy }), onChanged: { addListener: (listener: typeof onPolicy) => (onPolicy = listener) } },
+      managed: { get: async () => (policy === null ? Promise.reject(new Error("IO error")) : { aiProviders: policy, redaction }), onChanged: { addListener: (listener: typeof onPolicy) => (onPolicy = listener) } },
       session: { get: async () => ({}), remove: async () => {} },
     },
     alarms: { onAlarm: nothing },
@@ -43,9 +45,9 @@ test("a change of the organisation's rules stops a record that waits to be paste
   };
   let id = 0;
   const send = async () => {
-    [policy, look, pasted, told, notes] = [{}, "missing", [], [], []];
+    [policy, redaction, look, pasted, told, notes] = [{}, undefined, "missing", [], [], []];
     const facts = { tables: ["incident"], redacted: false, privacy: false, workNotes: 0, reviewed: false };
-    onMessage({ type: "open-chat", request: { id: String(++id), chatId: "claude", tabId: 2, text: "x", copied: true, facts, last: null } }, {}, () => {});
+    onMessage({ type: "open-chat", request: { id: String(++id), chatId: "claude", tabId: 2, text: "x", copied: true, facts, last: null, rules: noPolicy().rules } }, {}, () => {});
     await settle();
     await pass(3);
     assert.deepEqual([pasted, told], [[], []]);
@@ -53,11 +55,13 @@ test("a change of the organisation's rules stops a record that waits to be paste
   const log = console.error;
   try {
     await import("../../src/background/index.ts");
-    for (const rule of [{ allowed: [] }, { requireRedaction: true }, { blockedTables: ["inc*"] }]) {
+    // The last is about redaction. The text was written before it, so it may hold what has to be redacted now.
+    for (const rule of [{ allowed: [] }, { requireRedaction: true }, { blockedTables: ["inc*"] }, { enforced: true }]) {
       // Whether or not Chrome says that it changed.
       for (const isTold of [true, false]) {
         await send();
-        policy = rule;
+        if ("enforced" in rule) redaction = rule;
+        else policy = rule;
         if (isTold) onPolicy();
         else look = "ready";
         await settle();

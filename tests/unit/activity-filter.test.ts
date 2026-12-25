@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isAutomated, type Narrowing, noNarrowing, selectEntries } from "../../src/shared/activity-filter.ts";
-import { readDates } from "../../src/shared/chronology.ts";
-import { buildExport } from "../../src/shared/export.ts";
-import { renderJson } from "../../src/shared/json.ts";
-import { renderMarkdown } from "../../src/shared/markdown.ts";
+import { isAutomated, type Narrowing, noNarrowing, selectEntries } from "../../src/shared/activity/activity-filter.ts";
+import { readDates } from "../../src/shared/activity/chronology.ts";
+import { buildExport } from "../../src/shared/export/export.ts";
+import { renderJson } from "../../src/shared/export/json.ts";
+import { renderMarkdown } from "../../src/shared/export/markdown.ts";
 import { type ActivityFilter, defaultPreferences, noFilter, type TablePreferences } from "../../src/shared/preferences.ts";
 import { addPresets } from "../../src/shared/preset-files.ts";
 import { applyPreset, capture, differs, parsePreset } from "../../src/shared/presets.ts";
-import { withKeys } from "../../src/shared/entry-keys.ts";
+import { withKeys } from "../../src/shared/activity/entry-keys.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 
 const now = new Date(2026, 11, 25, 12, 0);

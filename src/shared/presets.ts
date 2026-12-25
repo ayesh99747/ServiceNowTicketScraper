@@ -1,7 +1,7 @@
 import { type ActivityFilter, defaultPreferences, isSelected, LIMITS, PERIODS, type TablePreferences } from "./preferences.ts";
 import { loadSetting, type Place, saveSetting } from "./instances.ts";
 import { SAVED } from "./limits.ts";
-import { listOf, propertiesOf, readPolicy } from "./policy.ts";
+import { listOf, propertiesOf, readPolicy } from "./policy/policy.ts";
 import { read, remove } from "./storage.ts";
 import type { ActivityKind, ExtractedField } from "./types.ts";
 

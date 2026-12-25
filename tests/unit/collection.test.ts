@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { summarizeCollection } from "../../src/popup/export-summary.ts";
-import { noNarrowing, selectEntries } from "../../src/shared/activity-filter.ts";
-import { collect, type Collection, isIn, isStale, move, newCollection, renderCollection } from "../../src/shared/collection.ts";
-import { markOf } from "../../src/shared/last-export.ts";
-import { compare } from "../../src/shared/compare.ts";
+import { summarizeCollection } from "../../src/popup/session/export-summary.ts";
+import { noNarrowing, selectEntries } from "../../src/shared/activity/activity-filter.ts";
+import { collect, type Collection, isIn, isStale, move, newCollection, renderCollection } from "../../src/shared/collection/collection.ts";
+import { markOf } from "../../src/shared/export/last-export.ts";
+import { compare } from "../../src/shared/collection/compare.ts";
 import { defaultPreferences, type TablePreferences } from "../../src/shared/preferences.ts";
-import { defaultRedaction, redactRecord } from "../../src/shared/redact.ts";
+import { defaultRedaction, redactRecord } from "../../src/shared/privacy/redact.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 
 const now = new Date("2026-01-02T10:00:00Z");

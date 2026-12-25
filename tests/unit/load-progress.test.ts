@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadProgress } from "../../src/shared/load-progress.ts";
+import { loadProgress } from "../../src/shared/activity/load-progress.ts";
 import type { ActivityHistory, RecordSnapshot } from "../../src/shared/types.ts";
 
 const record = (loaded: number, unread: number, activity: Partial<ActivityHistory> & { count?: number } = {}): RecordSnapshot => ({

@@ -1,7 +1,8 @@
-import { isClear, loadAiPolicy, obstacles } from "../shared/ai-policy.ts";
+import { isClear, loadAiPolicy, obstacles } from "../shared/policy/ai-policy.ts";
 import { type Chat, type ChatEndedMessage, type ChatOutcome, type ChatRequest, CHATS } from "../shared/chats.ts";
 import { CHAT } from "../shared/limits.ts";
-import { forgetLast, saveLast } from "../shared/last-export.ts";
+import { currentRules } from "../shared/privacy/redact.ts";
+import { forgetLast, saveLast } from "../shared/export/last-export.ts";
 import { read, remove, write } from "../shared/storage.ts";
 import { deliver } from "./deliver.ts";
 
@@ -35,8 +36,10 @@ function inTurn(step: () => Promise<void>): Promise<void> {
 }
 
 /** Undefined if the organisation does not allow this. The popup does not offer it then, but a policy can change while a request waits. */
-async function chatFor({ chatId, facts }: ChatRequest): Promise<Chat | undefined> {
-  const policy = await loadAiPolicy();
+async function chatFor({ chatId, facts, rules }: ChatRequest): Promise<Chat | undefined> {
+  const [policy, now] = await Promise.all([loadAiPolicy(), currentRules()]);
+  // The text may hold what has to be redacted now.
+  if (now !== rules) return undefined;
   return isClear(obstacles(policy, facts)) ? policy.chats.find(({ id }) => id === chatId) : undefined;
 }
 const hasAccess = ({ origins }: Chat) => chrome.permissions.contains({ origins });

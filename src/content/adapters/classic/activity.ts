@@ -1,4 +1,4 @@
-import { resolveChronology } from "../../../shared/chronology.ts";
+import { resolveChronology } from "../../../shared/activity/chronology.ts";
 import type { ActivityEntry, ActivityHistory, FieldChange } from "../../../shared/types.ts";
 import { frameBody, isHidden, readText, singleLine } from "../../dom.ts";
 import { hasFile } from "../attachments.ts";

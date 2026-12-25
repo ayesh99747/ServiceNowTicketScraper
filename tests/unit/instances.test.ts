@@ -4,7 +4,7 @@ import { loadPins, savePins } from "../../src/shared/field-tools.ts";
 import type { Place } from "../../src/shared/instances.ts";
 import { defaultPreferences, loadPreferences, savePreferences } from "../../src/shared/preferences.ts";
 import { capture, loadPresets, type Preset, savePresets } from "../../src/shared/presets.ts";
-import { loadRedaction, saveSensitiveFields } from "../../src/shared/redact.ts";
+import { loadRedaction, saveSensitiveFields } from "../../src/shared/privacy/redact.ts";
 
 const original = globalThis.chrome;
 afterEach(() => void (globalThis.chrome = original));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildExport, UNTRUSTED_NOTICE } from "../../src/shared/export.ts";
-import { renderMarkdown as render } from "../../src/shared/markdown.ts";
+import { buildExport, UNTRUSTED_NOTICE } from "../../src/shared/export/export.ts";
+import { renderMarkdown as render } from "../../src/shared/export/markdown.ts";
 import { defaultPreferences, isSelected, setAllSelected, setSelected, type TablePreferences } from "../../src/shared/preferences.ts";
 import type { RecordSnapshot } from "../../src/shared/types.ts";
 

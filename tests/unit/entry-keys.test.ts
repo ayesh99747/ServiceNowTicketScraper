@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withKeys } from "../../src/shared/entry-keys.ts";
+import { withKeys } from "../../src/shared/activity/entry-keys.ts";
 import type { ActivityEntry } from "../../src/shared/types.ts";
 
 const entry = (text: string, more: Partial<ActivityEntry> = {}): ActivityEntry => ({ kind: "comment", label: "Comments", author: "Abel", timestamp: "2026-01-01 10:00:00", text, changes: [], ...more });

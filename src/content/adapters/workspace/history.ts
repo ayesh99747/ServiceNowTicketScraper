@@ -1,5 +1,5 @@
-import { resolveChronology } from "../../../shared/chronology.ts";
-import { isFuller, know, pairUp } from "../../../shared/pairing.ts";
+import { resolveChronology } from "../../../shared/activity/chronology.ts";
+import { isFuller, know, pairUp } from "../../../shared/activity/pairing.ts";
 import type { ActivityEntry, ActivityHistory, ActivityListing } from "../../../shared/types.ts";
 import { creationGapWarning, entryLimitWarning, plural, UNCERTAIN_ORDER } from "../history.ts";
 

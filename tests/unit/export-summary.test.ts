@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Described, summarize, summarizeChanges } from "../../src/popup/export-summary.ts";
-import { buildExport } from "../../src/shared/export.ts";
+import { type Described, summarize, summarizeChanges } from "../../src/popup/session/export-summary.ts";
+import { buildExport } from "../../src/shared/export/export.ts";
 import { defaultPreferences, type TablePreferences } from "../../src/shared/preferences.ts";
 import type { ActivityEntry, ActivityKind, RecordSnapshot } from "../../src/shared/types.ts";
 

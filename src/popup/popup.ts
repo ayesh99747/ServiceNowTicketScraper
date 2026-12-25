@@ -1,18 +1,18 @@
-import { loadChats, setUpChats } from "./chat-bar.ts";
-import { closeReview } from "./chat-review.ts";
-import { closeCollection, followInstance, refreshCollection, setUpCollection } from "./collection-controller.ts";
+import { loadChats, setUpChats } from "./components/chat-bar.ts";
+import { closeReview } from "./components/chat-review.ts";
+import { closeCollection, followInstance, refreshCollection, setUpCollection } from "./controllers/collection-controller.ts";
 import { $ } from "./dom.ts";
-import { changeOutput, copyExport, exportNow, loadOutputSettings, renderOutput, setUpExport, showExport } from "./export-controller.ts";
-import { followLast, readLast } from "./last-export.ts";
-import { setUpLoading, showPageStatus } from "./load-panel.ts";
+import { changeOutput, copyExport, exportNow, loadOutputSettings, renderOutput, setUpExport, showExport } from "./controllers/export-controller.ts";
+import { followLast, readLast } from "./session/last-export.ts";
+import { setUpLoading, showPageStatus } from "./components/load-panel.ts";
 import { onChangeElsewhere } from "../shared/storage.ts";
 import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
 import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
-import { clearRecord, renderRecord, setUpPreferences, turnOnRequired } from "./preferences-controller.ts";
-import { setUpPresetActions } from "./preset-controller.ts";
+import { clearRecord, renderRecord, setUpPreferences, turnOnRequired } from "./controllers/preferences-controller.ts";
+import { setUpPresetActions } from "./controllers/preset-controller.ts";
 import { catchTheRest, messageOf } from "./problems.ts";
-import { type Current, readSettings, session } from "./record-session.ts";
-import { hideValues, showRedactionSettings } from "./redaction-panel.ts";
+import { type Current, readSettings, session } from "./session/record-session.ts";
+import { hideValues, showRedactionSettings } from "./components/redaction-panel.ts";
 import { isCollecting, showPart } from "./view.ts";
 
 /** Follows the tab, and shows its record or why there is none. The controllers do the rest. */
@@ -118,7 +118,7 @@ async function copyStructure(tabId: number): Promise<void> {
 function watch(tabId: number): void {
   if (watched?.tabId === tabId) return;
   watched?.page.stop();
-  session.leave();
+  session.leave(tabId);
   followInstance("");
   closeReview();
   clearRecord();
@@ -144,10 +144,7 @@ setUpCollection({
   },
 });
 setUpChats({
-  getReady() {
-    const ready = exportNow();
-    return ready && watched && { ...ready, tabId: watched.tabId };
-  },
+  getReady: exportNow,
   turnOn: turnOnRequired,
   askFirst: (confirmChat) => changeOutput({ confirmChat }),
   showExport,

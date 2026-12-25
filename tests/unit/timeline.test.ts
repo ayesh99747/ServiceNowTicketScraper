@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildExport } from "../../src/shared/export.ts";
+import { buildExport } from "../../src/shared/export/export.ts";
 import { defaultPreferences, type TablePreferences } from "../../src/shared/preferences.ts";
-import { buildTimeline, duration, forTimeline, renderTimeline, renderTimelines, timeProblem } from "../../src/shared/timeline.ts";
+import { buildTimeline, duration, forTimeline, renderTimeline, renderTimelines, timeProblem } from "../../src/shared/export/timeline.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 
 const now = new Date("2026-06-01T10:00:00Z");
