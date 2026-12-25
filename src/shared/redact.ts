@@ -10,10 +10,15 @@ export interface RedactionSettings {
   /** ID formats, where # is a digit and @ a letter. */
   patterns: string[];
   domains: string[];
+  /** Column names worth marking sensitive, where * stands for anything. Only ever suggested, on any table that has them. */
+  suggestions: string[];
 }
 
+/** People and personal details that pattern matching cannot recognise. */
+const SUGGESTED = ["caller_id", "requested_for", "opened_for", "contact", "consumer", "watch_list", "work_notes_list", "location", "*birth*", "*passport*", "*national_id*", "*home_address*", "*salary*"];
+
 export function defaultRedaction(): RedactionSettings {
-  return { enabled: false, kinds: Object.fromEntries(KINDS.map((kind) => [kind, true])) as Record<Kind, boolean>, patterns: [], domains: [] };
+  return { enabled: false, kinds: Object.fromEntries(KINDS.map((kind) => [kind, true])) as Record<Kind, boolean>, patterns: [], domains: [], suggestions: [...SUGGESTED] };
 }
 
 export interface Finding {
@@ -29,6 +34,7 @@ export interface Finding {
 const TOKEN: Record<Kind, string> = {
   sensitive: "SENSITIVE", credential: "CREDENTIAL", email: "EMAIL", url: "INTERNAL_URL", ip: "IP", identifier: "ID", phone: "PHONE",
 };
+const TOKENS = Object.values(TOKEN).join("|");
 /** Shorter values, such as "Yes" or "New", are too common to look for elsewhere. */
 const MIN_REPEATED = 4;
 
@@ -39,6 +45,12 @@ function kindOfField({ name, label }: ExtractedField): Kind | null {
   if (/\b(?:employee|staff|personnel|payroll|badge|customer|client|account|member)\s+(?:id|no|number|code)\b/i.test(words)) return "identifier";
   if (/\b(?:phone|telephone|mobile|fax)\b/i.test(words)) return "phone";
   return null;
+}
+
+/** Fields on this form that are worth marking, less those already marked or found by their name anyway. */
+export function suggestFields(fields: ExtractedField[], suggestions: string[], marked: ReadonlySet<string>): ExtractedField[] {
+  const wanted = suggestions.map((name) => new RegExp(`^${name.split("*").map((part) => part.replace(/\W/g, "\\$&")).join(".*")}$`, "i"));
+  return fields.filter((field) => !marked.has(field.name) && !kindOfField(field) && wanted.some((name) => name.test(field.name)));
 }
 
 /**
@@ -55,12 +67,18 @@ export function redactRecord(
   if (!settings.enabled) return { record, findings: [] };
   const findings = new Map<string, Finding>();
   const counts = new Map<Kind, number>();
+  // The record can already hold text such as [EMAIL_1], from an earlier export pasted into it. Reusing
+  // that number would make two different things look like one.
+  const original = JSON.stringify(record);
+  const taken = new Set([...original.matchAll(new RegExp(`(${TOKENS})_(\\d+)`, "gi"))].map(([, name, number]) => `${name!.toUpperCase()}_${Number(number)}`));
+  const lookalikes = [...new Set(original.match(new RegExp(`\\[(?:${TOKENS})_\\d+\\]`, "g")))];
 
   const findingFor = (kind: Kind, text: string): Finding => {
     const key = keyOf(kind, text);
     let finding = findings.get(key);
     if (!finding) {
-      const count = (counts.get(kind) ?? 0) + 1;
+      let count = (counts.get(kind) ?? 0) + 1;
+      while (taken.has(`${TOKEN[kind]}_${count}`)) count++;
       counts.set(kind, count);
       finding = { key, kind, text, token: `[${TOKEN[kind]}_${count}]`, kept: kept.has(key) };
       findings.set(key, finding);
@@ -121,17 +139,19 @@ export function redactRecord(
     return kind && settings.kinds[kind] ? kind : null;
   };
   const fields = record.fields.map((field) => {
-    if (!field.value) return field;
+    const named = { ...field, label: clean(field.label), section: clean(field.section) };
+    if (!field.value) return named;
     const kind = wholeField(field);
-    return { ...field, value: kind ? replaceWhole(kind, field.value) : clean(field.value) };
+    return { ...named, value: kind ? replaceWhole(kind, field.value) : clean(field.value) };
   });
   const sensitiveLabels = new Set(marked.map(({ label }) => label.toLowerCase()));
   const entries = record.activity.entries.map((entry) => ({
     ...entry,
+    label: clean(entry.label),
     author: clean(entry.author),
     text: clean(entry.text),
     changes: entry.changes.map(({ field, change }) => ({
-      field,
+      field: clean(field),
       // Covers earlier values too, which nothing else on the page would connect to the field.
       change: change && sensitiveLabels.has(field.toLowerCase()) ? replaceWhole("sensitive", change) : clean(change),
     })),
@@ -141,9 +161,14 @@ export function redactRecord(
     record: {
       ...record,
       displayValue: identifier >= 0 ? fields[identifier]!.value : clean(record.displayValue),
+      tableLabel: clean(record.tableLabel),
       url: clean(record.url),
+      warnings: [
+        ...record.warnings.map(clean),
+        ...(lookalikes.length ? [`The record itself already contained text that looks like a placeholder: ${lookalikes.slice(0, 5).join(", ")}. It was not put there by this export.`] : []),
+      ],
       fields,
-      activity: { ...record.activity, entries },
+      activity: { ...record.activity, entries, warnings: record.activity.warnings.map(clean) },
       ...(record.attachments && { attachments: record.attachments.map((file) => ({ ...file, name: clean(file.name) })) }),
     },
     findings: [...findings.values()],
@@ -162,11 +187,19 @@ export interface RedactionPolicy {
   domains: string[];
   /** On this table. */
   sensitiveFields: ReadonlySet<string>;
+  suggestions: string[];
+  /** Redaction is on for every kind, and users cannot turn any of it off. */
+  enforced: boolean;
+  /** With `enforced`, whether users may still leave in a value they reviewed. */
+  allowExceptions: boolean;
 }
-export const noPolicy = (): RedactionPolicy => ({ patterns: [], domains: [], sensitiveFields: new Set() });
+export const noPolicy = (): RedactionPolicy => ({ patterns: [], domains: [], sensitiveFields: new Set(), suggestions: [], enforced: false, allowExceptions: false });
+export const canLeaveIn = ({ enforced, allowExceptions }: RedactionPolicy) => !enforced || allowExceptions;
 
 export const withPolicy = (settings: RedactionSettings, policy: RedactionPolicy): RedactionSettings => ({
   ...settings,
+  ...(policy.enforced && { enabled: true, kinds: defaultRedaction().kinds }),
+  suggestions: [...new Set([...policy.suggestions, ...settings.suggestions])],
   patterns: [...new Set([...policy.patterns, ...settings.patterns])],
   domains: [...new Set([...policy.domains, ...settings.domains])],
 });
@@ -184,6 +217,9 @@ export async function loadRedaction(place: Place): Promise<{ settings: Redaction
       patterns: parsePatterns(textsOf(given["patterns"]).join("\n")),
       domains: parseDomains(textsOf(given["domains"]).join("\n")),
       sensitiveFields: new Set(marked.flatMap((entry) => textsOf(entry["fields"]))),
+      suggestions: parseFieldNames(textsOf(given["suggestedFields"]).join("\n")),
+      enforced: given["enforced"] === true,
+      allowExceptions: given["allowExceptions"] === true,
     },
     settings: { ...defaults, ...saved, kinds: { ...defaults.kinds, ...saved?.kinds } },
     sensitiveFields: new Set(sensitive.value),
@@ -196,6 +232,8 @@ export const saveSensitiveFields = (place: Place, names: Iterable<string>) => sa
 const MIN_FORMAT = 3;
 /** One entry per line or comma. Domains may be pasted as addresses. */
 export const parsePatterns = (text: string) => [...new Set(text.split(/[\n,]/).map((line) => line.trim()).filter((line) => line.length >= MIN_FORMAT))];
+/** Column names, which are lower case in ServiceNow. */
+export const parseFieldNames = (text: string) => parsePatterns(text).map((line) => line.toLowerCase()).filter((name) => /^[a-z0-9_.*]+$/.test(name) && /[a-z]/.test(name));
 export const parseDomains = (text: string) =>
   parsePatterns(text)
     .map((line) => line.toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/^(?:\*?\.)+/, "").replace(/[/:?#].*$/, ""))

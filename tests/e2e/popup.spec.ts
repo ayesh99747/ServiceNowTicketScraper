@@ -347,6 +347,10 @@ test("suggests redactions, lets the user review them, and copies the result", as
 
   await popup.click("#redact");
   expect(await popup.text("#redaction-caution")).toMatch(/can miss things.*cannot guarantee anonymity/);
+  // Hidden until asked for, in case the screen is shared.
+  expect(await popup.evaluate("document.querySelector('.redaction').innerHTML")).not.toContain("abel@example.com");
+  expect(await popup.evaluate("document.querySelector('#preview mark').title")).toBe("Email address, hidden");
+  await popup.click("#reveal-all");
   expect(await popup.text("#findings")).toContain("abel@example.com");
   expect(await popup.text("#preview")).toMatch(/\[EMAIL_1\]/);
   expect(await popup.text("#preview")).not.toContain("abel@example.com");

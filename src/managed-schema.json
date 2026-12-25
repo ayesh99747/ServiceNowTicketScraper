@@ -54,10 +54,13 @@
     },
     "redaction": {
       "title": "Redaction",
-      "description": "Formats, domains and fields are added to each user's own, and users cannot remove them. They can still turn redaction off, or leave in a value they review.",
+      "description": "Formats, domains and fields are added to each user's own, and users cannot remove them. Unless it is enforced, they can still turn redaction off, or leave in a value they review.",
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean", "description": "Whether redaction starts out on, until the user changes a redaction setting" },
+        "enforced": { "type": "boolean", "description": "Keeps redaction on for everything it looks for. Users cannot turn it off, or leave values in" },
+        "allowExceptions": { "type": "boolean", "description": "With enforced, lets users leave in a value they reviewed" },
+        "suggestedFields": { "type": "array", "items": { "type": "string" }, "description": "Column names to suggest marking as sensitive, on any table. * stands for anything" },
         "patterns": { "type": "array", "items": { "type": "string" }, "description": "ID formats of at least 3 characters, where # is a digit and @ a letter, such as EMP-####" },
         "domains": { "type": "array", "items": { "type": "string" }, "description": "Internal domains, which include their subdomains" },
         "sensitiveFields": {

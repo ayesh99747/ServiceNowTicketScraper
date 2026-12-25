@@ -16,7 +16,7 @@ import {
 import { estimateTokens } from "../shared/tokens.ts";
 import { addPresets, readPresetFile, writePresetFile } from "../shared/preset-files.ts";
 import { applyPreset, capture, differs, loadPresets, type Preset, refresh, savePresets } from "../shared/presets.ts";
-import { defaultRedaction, loadRedaction, noPolicy, type RedactionPolicy, withPolicy, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields } from "../shared/redact.ts";
+import { canLeaveIn, defaultRedaction, loadRedaction, noPolicy, type RedactionPolicy, withPolicy, type RedactionSettings, redactRecord, saveRedaction, saveSensitiveFields, suggestFields } from "../shared/redact.ts";
 import { allPrompts, loadOutput, type OutputSettings, type Prompt, saveOutput, savePrompts } from "../shared/prompts.ts";
 import type { ExtractedField, RecordSnapshot } from "../shared/types.ts";
 import { renderActivity, setUpActivity } from "./activity-panel.ts";
@@ -27,8 +27,9 @@ import { renderLoading, setUpLoading } from "./load-panel.ts";
 import { setUpOutput, showOutputSettings } from "./output-bar.ts";
 import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
 import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
+import { renderIntro, setUpIntro } from "./privacy-intro.ts";
 import { renderPresets, setUpPresets } from "./preset-bar.ts";
-import { findingsIn, setUpRedaction, showFindings, showPreview, showRedactionSettings } from "./redaction-panel.ts";
+import { findingsIn, hideValues, setUpRedaction, showFindings, showPreview, showRedactionSettings, showSuggestions, showSwitches, showWholePreview } from "./redaction-panel.ts";
 
 let record: RecordSnapshot | null = null;
 let prefs: TablePreferences | null = null;
@@ -94,8 +95,14 @@ function showMessage(title: string, body = "", action: "describe" | "open-form" 
 
 function toggleSensitive(name: string): void {
   if (!record || !prefs) return;
-  sensitiveFields = new Set(sensitiveFields);
-  if (!sensitiveFields.delete(name)) sensitiveFields.add(name);
+  const next = new Set(sensitiveFields);
+  if (!next.delete(name)) next.add(name);
+  setSensitive(next);
+}
+
+function setSensitive(names: Set<string>): void {
+  if (!record || !prefs) return;
+  sensitiveFields = names;
   void saveSensitiveFields(place(record.table), sensitiveFields);
   renderFields(prefs, record.fields);
   renderOutput();
@@ -110,8 +117,10 @@ function togglePin(name: string): void {
 }
 
 function renderFields(current: TablePreferences, fields: ExtractedField[], fresh = false): void {
-  const sensitive = redaction.enabled && redaction.kinds.sensitive ? new Set([...sensitiveFields, ...policy.sensitiveFields]) : null;
-  renderFieldList({ fields, prefs: current, pinned, sensitive, locked: policy.sensitiveFields }, fresh);
+  const { enabled, kinds } = withPolicy(redaction, policy);
+  const masked = record && enabled ? new Map(redact(record, redaction, sensitiveFields, policy, keptValues).record.fields.map(({ name, value }) => [name, value])) : null;
+  const sensitive = enabled && kinds.sensitive ? new Set([...sensitiveFields, ...policy.sensitiveFields]) : null;
+  renderFieldList({ fields, prefs: current, pinned, sensitive, masked, locked: policy.sensitiveFields }, fresh);
 }
 
 /** Repeats the last result while nothing it depends on was replaced. None of it is ever changed in place. */
@@ -124,17 +133,18 @@ function rememberLast<A extends unknown[], R>(work: (...args: A) => R): (...args
 }
 /** Goes through every field and entry, so a choice that only affects what is exported must not repeat it. */
 const redact = rememberLast((of: RecordSnapshot, settings: RedactionSettings, marked: Set<string>, added: RedactionPolicy, kept: Set<string>) =>
-  redactRecord(of, withPolicy(settings, added), new Set([...marked, ...added.sensitiveFields]), kept),
+  redactRecord(of, withPolicy(settings, added), new Set([...marked, ...added.sensitiveFields]), canLeaveIn(added) ? kept : new Set()),
 );
 
 function renderOutput(): void {
   if (!record || !prefs) return;
   const redacted = redact(record, redaction, sensitiveFields, policy, keptValues);
+  const { enabled, kinds, suggestions } = withPolicy(redaction, policy);
   const now = new Date();
   // Redaction keeps the entries in their places, so what is chosen on the original holds for the copy.
   const selection = selectEntries(record, prefs, narrowing, now);
   const context = { now, boundary, selection };
-  const build = (replaced: number) => buildExport(redacted.record, prefs!, { ...context, redacted: redaction.enabled ? replaced : null });
+  const build = (replaced: number) => buildExport(redacted.record, prefs!, { ...context, redacted: enabled ? replaced : null });
   const render = RENDERERS[output.format];
   // The count goes into the export, and is only known once it has been written.
   const draft = build(0);
@@ -142,15 +152,17 @@ function renderOutput(): void {
   const replaced = findings.filter(({ finding }) => !finding.kept).length;
   exported = render(replaced ? build(replaced) : draft, allPrompts(savedPrompts).find(({ id }) => id === output.promptId)?.text);
   showPreview(exported, findings.map(({ finding }) => finding));
-  showFindings(findings);
+  showFindings(findings, policy);
+  showSuggestions(enabled && kinds.sensitive ? suggestFields(record.fields, suggestions, new Set([...sensitiveFields, ...policy.sensitiveFields])) : []);
   const chosen = includedFields(record, prefs).length;
   const entries = selection.chosen.size;
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
-  $("size").textContent = `${exported.length.toLocaleString()} characters, ~${estimateTokens(exported).toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${redaction.enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
+  $("size").textContent = `${exported.length.toLocaleString()} characters, ~${estimateTokens(exported).toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
   $("status").textContent = "";
   renderNotice(record, prefs);
   renderPrivacy(chosen, record, prefs, selection);
-  renderActivity({ activity: record.activity, prefs, narrowing, selection });
+  renderIntro({ privacy: prefs.privacy, redaction: enabled, enforced: policy.enforced });
+  renderActivity({ activity: record.activity, shown: redacted.record.activity.entries, prefs, narrowing, selection });
 }
 
 /** Says what a privacy-mode export still holds, since nothing can check free text for the user. */
@@ -184,6 +196,7 @@ function renderRecord(next: RecordSnapshot, current: TablePreferences, fresh = f
   if (identity !== keptFor) {
     keptValues = new Set();
     narrowing = noNarrowing();
+    hideValues();
   }
   keptFor = identity;
   $("message").hidden = true;
@@ -245,6 +258,7 @@ async function onPageChange(state: PageState): Promise<void> {
     const protection = await loadRedaction(at);
     const pins = await loadPins(at);
     await outputReady;
+    await introReady;
     // A newer report may have arrived while loading. It rendered nothing, so carry on with it.
     if ((record as RecordSnapshot | null)?.table !== next.table || instance !== from) return;
     if (!prefs) {
@@ -270,6 +284,8 @@ async function copy(): Promise<boolean> {
     status.textContent = "Copied to clipboard";
     return true;
   } catch {
+    showWholePreview();
+    renderOutput();
     status.textContent = "Copy failed. Select the preview text and copy it.";
     return false;
   }
@@ -285,20 +301,26 @@ async function copyStructure(tabId: number): Promise<void> {
   }
 }
 
+function changeRedaction(change: (settings: RedactionSettings) => RedactionSettings): void {
+  redaction = change(redaction);
+  void saveRedaction(redaction);
+  showSwitches(redaction, policy);
+  if (!record || !prefs) return;
+  renderFields(prefs, record.fields);
+  renderOutput();
+}
+
 setUpRedaction({
-  change(change) {
-    redaction = change(redaction);
-    void saveRedaction(redaction);
-    if (!record || !prefs) return;
-    renderFields(prefs, record.fields);
-    renderOutput();
-  },
+  change: changeRedaction,
   keep(key, kept) {
     keptValues = new Set(keptValues);
     if (kept) keptValues.add(key);
     else keptValues.delete(key);
+    if (record && prefs) renderFields(prefs, record.fields);
     renderOutput();
   },
+  markSensitive: (names) => setSensitive(new Set([...sensitiveFields, ...names])),
+  redraw: renderOutput,
 });
 
 setUpPresets({
@@ -423,10 +445,14 @@ $<HTMLInputElement>("include-link").addEventListener("change", (event) => {
   const includeLink = (event.target as HTMLInputElement).checked;
   update((p) => ({ ...p, includeLink }));
 });
-$<HTMLInputElement>("privacy").addEventListener("change", (event) => {
-  const privacy = (event.target as HTMLInputElement).checked;
+const setPrivacy = (privacy: boolean) => {
   update((p) => ({ ...p, privacy }));
+  $<HTMLInputElement>("privacy").checked = privacy;
+};
+$<HTMLInputElement>("privacy").addEventListener("change", (event) => {
+  setPrivacy((event.target as HTMLInputElement).checked);
 });
+const introReady = setUpIntro({ privacy: setPrivacy, redaction: (enabled) => changeRedaction((s) => ({ ...s, enabled })) });
 $<HTMLInputElement>("include-attachments").addEventListener("change", (event) => {
   const attachments = (event.target as HTMLInputElement).checked;
   update((p) => ({ ...p, attachments }));
@@ -490,4 +516,6 @@ async function start(): Promise<void> {
   if (tab?.id === undefined) showMessage("This page can't be read");
   else watch(tab.id);
 }
+// An organisation can change its policy at any time, and one that enforces redaction should not wait.
+chrome.storage.managed.onChanged?.addListener(reloadSettings);
 void start();

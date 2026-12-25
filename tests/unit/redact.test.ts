@@ -4,7 +4,7 @@ import { buildExport } from "../../src/shared/export.ts";
 import { renderMarkdown } from "../../src/shared/markdown.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
 import { findingsIn } from "../../src/popup/redaction-panel.ts";
-import { defaultRedaction, parseDomains, parsePatterns, redactRecord } from "../../src/shared/redact.ts";
+import { canLeaveIn, defaultRedaction, noPolicy, parseDomains, parseFieldNames, parsePatterns, redactRecord, suggestFields, withPolicy } from "../../src/shared/redact.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 
 const field = (name: string, value: string, label = name) => ({ name, label, section: "Main", value });
@@ -95,4 +95,31 @@ test("lists a value left in only while the export has it, however the format esc
   };
   assert.deepEqual(listed(defaultPreferences()), [text]);
   assert.deepEqual(listed({ ...defaultPreferences(), exceptions: { description: false } }), []);
+});
+test("never reuses a placeholder that the record already contains", () => {
+  const { record: out } = run(record([field("description", "[EMAIL_1] and sample@example.org")], [entry("c@d.com, see [email_02] and EMAIL_3")]));
+  assert.equal(out.fields[0]!.value, "[EMAIL_1] and [EMAIL_4]");
+  assert.match(out.activity.entries[0]!.text, /^\[EMAIL_5\], see/);
+  assert.match(out.warnings.join(), /looks like a placeholder: \[EMAIL_1\]\. It was not put there by this export/);
+  assert.deepEqual(run(record([field("description", "a@b.com")])).record.warnings, []);
+});
+test("covers labels, sections, change names and warnings", () => {
+  const r = record([field("x", "1", "Reply to a@b.com")], [entry("", { label: "Mail a@b.com", changes: [{ field: "Seen by a@b.com", change: "yes" }] })]);
+  const { record: out } = run({ ...r, tableLabel: "Desk a@b.com", fields: [{ ...r.fields[0]!, section: "For a@b.com" }], warnings: ["Lost a@b.com"], activity: { ...r.activity, warnings: ["Cut a@b.com"] } });
+  assert.equal(JSON.stringify(out).includes("a@b.com"), false);
+  assert.equal(out.fields[0]!.label, "Reply to [EMAIL_1]");
+  assert.deepEqual(run(record([field("state", "New", "State")])).record.fields[0], field("state", "New", "State"));
+});
+test("suggests only fields on the form that nothing covers yet", () => {
+  const fields = ["caller_id", "watch_list", "u_birth_date", "phone", "state"].map((name) => field(name, "x"));
+  assert.deepEqual(suggestFields(fields, defaultRedaction().suggestions, new Set(["watch_list"])).map(({ name }) => name), ["caller_id", "u_birth_date"]);
+  assert.deepEqual(suggestFields(fields, ["st.te", "*list"], new Set()).map(({ name }) => name), ["watch_list"]);
+  assert.deepEqual(parseFieldNames("Caller_ID\n*\nbad name, *birth*"), ["caller_id", "*birth*"]);
+});
+test("an enforced policy overrides what the user chose, a normal one does not", () => {
+  const off = { ...defaultRedaction(), kinds: { ...defaultRedaction().kinds, email: false } };
+  const enforced = { ...noPolicy(), enforced: true };
+  assert.deepEqual([withPolicy(off, enforced).enabled, withPolicy(off, enforced).kinds.email], [true, true]);
+  assert.deepEqual([withPolicy(off, noPolicy()).enabled, withPolicy(off, noPolicy()).kinds.email], [false, false]);
+  assert.deepEqual([noPolicy(), enforced, { ...enforced, allowExceptions: true }].map(canLeaveIn), [true, false, true]);
 });

@@ -22,6 +22,8 @@ const PERIOD_NAMES: Record<ActivityFilter["since"], string> = {
 
 export interface ActivityState {
   activity: ActivityHistory;
+  /** The same entries as they may be shown, so with placeholders while redaction is on. */
+  shown: ActivityEntry[];
   prefs: TablePreferences;
   narrowing: Narrowing;
   selection: Selection;
@@ -80,16 +82,17 @@ function showKinds({ activity, prefs }: ActivityState): void {
   if (focused) group.querySelector<HTMLElement>(`[data-kind="${focused}"] input`)?.focus();
 }
 
-function showAuthors({ activity, narrowing, selection }: ActivityState): void {
+function showAuthors({ activity, shown, narrowing, selection }: ActivityState): void {
   const select = $<HTMLSelectElement>("activity-author");
   const names = new Set(selection.candidates.map((i) => activity.entries[i]!.author));
   if (narrowing.author !== null) names.add(narrowing.author);
+  const nameOf = (author: string) => shown[activity.entries.findIndex((entry) => entry.author === author)]?.author || (author && "Author not listed") || "Unknown author";
   const sorted = [...names].toSorted((a, b) => a.localeCompare(b));
   // Replacing the options would close a list the user has open.
-  const isSame = select.options.length === sorted.length + 1 && sorted.every((name, i) => select.options[i + 1]!.dataset.author === name);
+  const isSame = select.options.length === sorted.length + 1 && sorted.every((name, i) => select.options[i + 1]!.dataset.author === name && select.options[i + 1]!.text === nameOf(name));
   if (!isSame) {
     const options = sorted.map((name) => {
-      const option = new Option(name || "Unknown author");
+      const option = new Option(nameOf(name));
       option.dataset.author = name;
       return option;
     });
@@ -101,25 +104,25 @@ function showAuthors({ activity, narrowing, selection }: ActivityState): void {
 const describe = ({ text, changes, label }: ActivityEntry) =>
   (text || changes.map(({ field, change }) => `${field}: ${change}`).join(", ") || label).replace(/\s+/g, " ").slice(0, 160);
 
-function entryRow(entry: ActivityEntry, position: number): HTMLElement {
-  const row = choice([entry.timestamp || "Unknown time", entry.author || "Unknown author"].join(", "), false, (on) =>
+function entryRow(entry: ActivityEntry, shown: ActivityEntry, position: number): HTMLElement {
+  const row = choice([entry.timestamp || "Unknown time", shown.author || "Unknown author"].join(", "), false, (on) =>
     actions.narrow({ picks: new Map(state!.narrowing.picks).set(entryKey(entry), on) }),
   );
   row.dataset.entry = String(position);
-  row.append(element("span", describe(entry), "value"));
+  row.append(element("span", describe(shown), "value"));
   return row;
 }
 
 /** Newest first, so what the limit keeps is at the top. Built only while open, since there can be hundreds. */
 function showEntries(): void {
   if (!state || !picker().open) return;
-  const { activity, selection } = state;
+  const { activity, shown, selection } = state;
   const list = $("activity-entries");
   const positions = selection.candidates.toReversed();
-  const key = JSON.stringify(positions.map((i) => [i, entryKey(activity.entries[i]!), describe(activity.entries[i]!)]));
+  const key = JSON.stringify(positions.map((i) => [i, entryKey(activity.entries[i]!), shown[i]!.author, describe(shown[i]!)]));
   if (key !== listed) {
     const focused = document.activeElement?.closest<HTMLElement>("[data-entry]")?.dataset.entry;
-    list.replaceChildren(...positions.map((i) => entryRow(activity.entries[i]!, i)));
+    list.replaceChildren(...positions.map((i) => entryRow(activity.entries[i]!, shown[i]!, i)));
     if (focused) list.querySelector<HTMLElement>(`[data-entry="${focused}"] input`)?.focus();
     listed = key;
   }

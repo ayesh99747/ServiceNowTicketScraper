@@ -42,6 +42,13 @@
         <button type="button" id="load-cancel">Cancel</button>
       </div>
 
+      <section id="intro" aria-labelledby="intro-title" hidden>
+        <div class="redact-row"><strong id="intro-title">Before you share a record</strong><button type="button" id="intro-close" class="link">Got it</button></div>
+        <label><input type="checkbox" id="intro-privacy" /><span><b>Privacy mode</b> leaves things out: the record's number, link and field changes. It does not look inside text. Set for each table.</span></label>
+        <label><input type="checkbox" id="intro-redact" /><span><b>Redaction</b> replaces things: email addresses, phone numbers, passwords and fields you mark become placeholders such as [EMAIL_1]. Set for all tables.</span></label>
+        <p>You can use both. Neither recognises people's names in text, so read the preview before you share it.</p>
+      </section>
+
       <p id="privacy-summary" class="privacy" role="status" hidden></p>
 
       <div class="columns">
@@ -154,10 +161,19 @@
             </form>
           </div>
           <div class="redaction">
-            <label class="switch"><input type="checkbox" id="redact" /><span>Redact sensitive data</span></label>
+            <div class="redact-row">
+              <label class="switch"><input type="checkbox" id="redact" /><span>Redact sensitive data</span></label>
+              <span id="redact-required" class="muted" hidden>Required by your organisation</span>
+              <button type="button" id="intro-open" class="link">Compare with Privacy mode</button>
+            </div>
             <div id="redaction-body" hidden>
               <p id="redaction-caution">Automatic detection can miss things and does not look for people's names, so it cannot guarantee anonymity. Read the preview before copying.</p>
               <p id="no-findings" class="muted">Nothing found in this export.</p>
+              <div id="suggestions" hidden></div>
+              <div id="findings-bar" class="redact-row" hidden>
+                <label><input type="checkbox" id="only-redacted" /><span>Preview only redacted lines</span></label>
+                <button type="button" id="reveal-all" class="link" title="Values are hidden here in case you are sharing your screen">Show values</button>
+              </div>
               <ul id="findings" aria-label="Suggested redactions. Untick one to leave it in."></ul>
               <details>
                 <summary>What to look for</summary>
@@ -167,10 +183,12 @@
                 <div class="formats">
                   <label>Your ID formats<textarea id="redact-patterns" rows="2" spellcheck="false" placeholder="EMP-####"></textarea><span class="muted"># is a digit, @ is a letter. One per line.</span></label>
                   <label>Your internal domains<textarea id="redact-domains" rows="2" spellcheck="false" placeholder="corp.example.com"></textarea><span class="muted">One per line. Subdomains are included.</span></label>
+                  <label>Fields to suggest marking<textarea id="redact-suggestions" rows="2" spellcheck="false" placeholder="caller_id"></textarea><span class="muted">Column names, one per line. * stands for anything.</span></label>
                 </div>
               </details>
             </div>
           </div>
+          <p id="preview-note" class="muted" role="status" hidden></p>
           <pre id="preview" class="scroll" tabindex="0" aria-label="Export preview"></pre>
         </section>
       </div>

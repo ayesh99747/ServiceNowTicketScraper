@@ -9,6 +9,8 @@ export interface FieldListState {
   pinned: ReadonlySet<string>;
   /** Fields marked sensitive, or null when redaction does not use them. */
   sensitive: ReadonlySet<string> | null;
+  /** Values to show in place of the real ones, by name, while redaction is on. */
+  masked: ReadonlyMap<string, string> | null;
   /** Those the organisation marked, which the user cannot unmark. */
   locked: ReadonlySet<string>;
 }
@@ -42,7 +44,7 @@ function toggleButton(className: string, text: string, label: string, pressed: b
   return button;
 }
 
-function fieldRow(field: ExtractedField, { prefs, pinned, sensitive, locked }: FieldListState): HTMLElement {
+function fieldRow(field: ExtractedField, { prefs, pinned, sensitive, masked, locked }: FieldListState): HTMLElement {
   const { name, label } = field;
   const row = choice(label, isSelected(prefs, name), (on) => actions.select([name], on));
   row.dataset.field = name;
@@ -59,7 +61,7 @@ function fieldRow(field: ExtractedField, { prefs, pinned, sensitive, locked }: F
   const pin = toggleButton("pin", isPinned ? "★" : "☆", `Pin ${label}`, isPinned, () => actions.togglePin(name));
   pin.title = isPinned ? "Unpin" : "Pin to the top";
   tools.append(pin);
-  row.append(tools, element("span", field.value.replace(/\s+/g, " ").slice(0, 120) || (field.unread ? "Not loaded" : "Empty"), "value"));
+  row.append(tools, element("span", (masked?.get(name) ?? field.value).replace(/\s+/g, " ").slice(0, 120) || (field.unread ? "Not loaded" : "Empty"), "value"));
   return row;
 }
 
@@ -84,8 +86,8 @@ function focusedControl(): string | null {
 function render(fresh: boolean): void {
   if (!state) return;
   const current = state;
-  const { fields, prefs, pinned, sensitive } = current;
-  const key = JSON.stringify([fields, [...pinned], sensitive && [...sensitive], view, query]);
+  const { fields, prefs, pinned, sensitive, masked } = current;
+  const key = JSON.stringify([fields, [...pinned], sensitive && [...sensitive], masked && [...masked], view, query]);
   // Live updates that change nothing here must not disturb the user.
   if (!fresh && key === rendered) return;
   rendered = key;

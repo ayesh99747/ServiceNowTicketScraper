@@ -1,7 +1,8 @@
 import { KINDS, type Kind } from "../shared/detect.ts";
 import { type ExportDocument } from "../shared/export.ts";
-import { normalized, parseDomains, parsePatterns, type Finding, type RedactionPolicy, type RedactionSettings } from "../shared/redact.ts";
-import { $ } from "./dom.ts";
+import { canLeaveIn, normalized, parseDomains, parseFieldNames, parsePatterns, withPolicy, type Finding, type RedactionPolicy, type RedactionSettings } from "../shared/redact.ts";
+import type { ExtractedField } from "../shared/types.ts";
+import { $, element } from "./dom.ts";
 
 const KIND_NAMES: Record<Kind, string> = {
   sensitive: "Fields you marked sensitive",
@@ -13,17 +14,41 @@ const KIND_NAMES: Record<Kind, string> = {
   phone: "Telephone numbers",
 };
 
+const ONE: Record<Kind, string> = { sensitive: "Sensitive field", credential: "Credential", email: "Email address", url: "Internal URL", ip: "IP address", identifier: "ID", phone: "Phone number" };
+
 export interface RedactionActions {
   change(change: (settings: RedactionSettings) => RedactionSettings): void;
   /** Leaves a value in, or takes it out again, until the popup closes. */
   keep(key: string, kept: boolean): void;
+  markSensitive(names: string[]): void;
+  /** Draws the review list and preview again, after a change to how they are shown. */
+  redraw(): void;
 }
 let actions: RedactionActions;
 let shown = "";
 let previewed = "";
+/** Values are hidden until asked for, since the screen may be shared. Never remembered. */
+let revealAll = false;
+let revealed = new Set<string>();
+let onlyRedacted = false;
+/** Which value each row is about. Not an attribute, since the value is part of it. */
+const keys = new WeakMap<Element, string>();
+const isRevealed = ({ key }: Finding) => revealAll || revealed.has(key);
+const describe = (finding: Finding) => (isRevealed(finding) ? finding.text.replace(/\s+/g, " ") : `${ONE[finding.kind]} ••••••`);
 
-const contentOf = ({ title, link, fields, attachments, entries }: ExportDocument) =>
-  [title, link, ...fields.map(({ value }) => value), ...attachments.map(({ name }) => name), ...entries.flatMap(({ author, text, changes }) => [author, text, ...changes.map(({ change }) => change)])]
+/** For when another record is opened. */
+export function hideValues(): void {
+  revealAll = false;
+  revealed = new Set();
+}
+/** For when the preview is needed whole. */
+export function showWholePreview(): void {
+  onlyRedacted = false;
+  $<HTMLInputElement>("only-redacted").checked = false;
+}
+
+const contentOf = ({ title, link, fields, attachments, entries, warnings }: ExportDocument) =>
+  [title, link, ...warnings, ...fields.flatMap(({ label, section, value }) => [label, section, value]), ...attachments.map(({ name }) => name), ...entries.flatMap(({ label, author, text, changes }) => [label, author, text, ...changes.flatMap(({ field, change }) => [field, change])])]
     .map(normalized)
     .join("\n");
 
@@ -37,36 +62,90 @@ export function findingsIn(exported: string, doc: ExportDocument, findings: Find
 }
 
 export function showRedactionSettings(settings: RedactionSettings, policy: RedactionPolicy): void {
+  showSwitches(settings, policy);
   const added = [...policy.patterns, ...policy.domains];
   $("redact-policy").hidden = !added.length;
   $("redact-policy").textContent = `Your organisation also looks for: ${added.join(", ")}`;
-  $<HTMLInputElement>("redact").checked = settings.enabled;
-  $("redaction-body").hidden = !settings.enabled;
-  for (const kind of KINDS) $<HTMLInputElement>(`redact-${kind}`).checked = settings.kinds[kind];
   $<HTMLTextAreaElement>("redact-patterns").value = settings.patterns.join("\n");
   $<HTMLTextAreaElement>("redact-domains").value = settings.domains.join("\n");
+  $<HTMLTextAreaElement>("redact-suggestions").value = settings.suggestions.join("\n");
 }
 
-export function showFindings(items: { finding: Finding; count: number }[]): void {
-  const next = JSON.stringify(items);
+/** Apart from the text boxes, which must not be rewritten while the user types in them. */
+export function showSwitches(settings: RedactionSettings, policy: RedactionPolicy): void {
+  const { enabled, kinds } = withPolicy(settings, policy);
+  const box = $<HTMLInputElement>("redact");
+  box.checked = enabled;
+  box.disabled = policy.enforced;
+  $("redact-required").hidden = !policy.enforced;
+  $("redaction-body").hidden = !enabled;
+  for (const kind of KINDS) {
+    const each = $<HTMLInputElement>(`redact-${kind}`);
+    each.checked = kinds[kind];
+    each.disabled = policy.enforced;
+  }
+}
+
+/** Offers to mark fields that patterns cannot recognise. */
+export function showSuggestions(fields: ExtractedField[]): void {
+  const row = $("suggestions");
+  row.hidden = !fields.length;
+  const names = JSON.stringify(fields.map(({ name, label }) => [name, label]));
+  if (row.dataset.names === names) return;
+  row.dataset.names = names;
+  const hadFocus = row.contains(document.activeElement);
+  const button = (text: string, title: string, onClick: () => void) => {
+    const el = element("button", text, "link") as HTMLButtonElement;
+    el.type = "button";
+    el.title = title;
+    el.addEventListener("click", onClick);
+    return el;
+  };
+  row.replaceChildren(
+    element("span", "Often sensitive, but not found by itself:"),
+    ...fields.map(({ name, label }) => {
+      const el = button(`+ ${label}`, `Marks ${label} sensitive on this table`, () => actions.markSensitive([name]));
+      el.dataset.suggested = name;
+      return el;
+    }),
+    ...(fields.length > 1 ? [button("Mark all", "Marks all of these sensitive on this table", () => actions.markSensitive(fields.map(({ name }) => name)))] : []),
+  );
+  if (hadFocus) (row.querySelector("button") ?? $("redact")).focus();
+}
+
+export function showFindings(items: { finding: Finding; count: number }[], policy: RedactionPolicy): void {
+  const mayLeaveIn = canLeaveIn(policy);
+  $("findings-bar").hidden = !items.length;
+  $("reveal-all").textContent = revealAll ? "Hide values" : "Show values";
+  const next = JSON.stringify([items, mayLeaveIn, revealAll, [...revealed]]);
   if (next === shown) return;
   shown = next;
   const list = $("findings");
-  const focused = document.activeElement?.closest<HTMLElement>("[data-key]")?.dataset.key;
-  const onToken = document.activeElement?.matches(".locate");
+  const row = document.activeElement?.closest("#findings li");
+  const focused = row && keys.get(row);
+  const control = [".locate", ".reveal"].find((name) => document.activeElement?.matches(name)) ?? "input";
   const scrolled = list.scrollTop;
   list.replaceChildren(
     ...items.map(({ finding, count }) => {
       const row = document.createElement("li");
-      row.dataset.key = finding.key;
+      keys.set(row, finding.key);
       const label = document.createElement("label");
       const box = document.createElement("input");
       box.type = "checkbox";
       box.checked = !finding.kept;
+      box.disabled = !mayLeaveIn;
       box.addEventListener("change", () => actions.keep(finding.key, !box.checked));
       const value = document.createElement("span");
-      value.textContent = finding.text.replace(/\s+/g, " ");
-      value.title = finding.text;
+      value.textContent = describe(finding);
+      if (isRevealed(finding)) value.title = finding.text;
+      const reveal = element("button", isRevealed(finding) ? "Hide" : "Show", "link reveal") as HTMLButtonElement;
+      reveal.type = "button";
+      reveal.setAttribute("aria-label", `${reveal.textContent} the value of ${finding.token}`);
+      reveal.hidden = revealAll;
+      reveal.addEventListener("click", () => {
+        if (!revealed.delete(finding.key)) revealed.add(finding.key);
+        actions.redraw();
+      });
       // Outside the label, so that looking for a value does not also untick it.
       const token = document.createElement(finding.kept ? "span" : "button");
       token.className = finding.kept ? "muted" : "muted locate";
@@ -77,12 +156,12 @@ export function showFindings(items: { finding: Finding; count: number }[]): void
       }
       token.textContent = (finding.kept ? "left in" : finding.token) + (count > 1 ? ` ×${count}` : "");
       label.append(box, value);
-      row.append(label, token);
+      row.append(label, reveal, token);
       return row;
     }),
   );
   list.scrollTop = scrolled;
-  if (focused) list.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"] ${onToken ? ".locate" : "input"}`)?.focus();
+  if (focused) [...list.children].find((row) => keys.get(row) === focused)?.querySelector<HTMLElement>(control)?.focus();
   $("no-findings").hidden = items.length > 0;
 }
 
@@ -96,22 +175,37 @@ function locate(token: string): void {
   next?.scrollIntoView({ block: "center" });
 }
 
-/** Shows the export with its placeholders marked. The text itself is exactly what gets copied. */
+/** The lines with a placeholder and one on either side, to say what they are about. */
+function redactedLines(exported: string, tokens: string[]): { text: string; note: string } {
+  const lines = exported.split("\n");
+  const hits = lines.flatMap((line, i) => (tokens.some((token) => line.includes(token)) ? [i] : []));
+  if (!hits.length) return { text: exported, note: "Nothing was replaced in this export, so all of it is shown." };
+  const near = new Set(hits.flatMap((i) => [i - 1, i, i + 1]));
+  const text = lines.flatMap((line, i) => (near.has(i) ? [line] : near.has(i - 1) ? ["⋯"] : [])).join("\n");
+  return { text, note: `Showing only the ${hits.length} ${hits.length === 1 ? "line" : "lines"} with redactions. Anything that was missed isn't here. Copying still takes the whole export.` };
+}
+
+/** Shows the export with its placeholders marked. Unless only part is asked for, the text is exactly what gets copied. */
 export function showPreview(exported: string, findings: Finding[]): void {
-  const originals = new Map(findings.filter(({ kept }) => !kept).map(({ token, text }) => [token, text]));
+  const originals = new Map(findings.filter(({ kept }) => !kept).map((finding) => [finding.token, finding]));
   const preview = $("preview");
   // Redrawing would lose the user's text selection.
-  const next = JSON.stringify([exported, ...originals]);
+  const next = JSON.stringify([exported, onlyRedacted, [...originals.values()].map((finding) => [finding.token, describe(finding)])]);
   if (next === previewed) return;
   previewed = next;
   const scrolled = preview.scrollTop;
+  const { text, note } = onlyRedacted ? redactedLines(exported, [...originals.keys()]) : { text: exported, note: "" };
+  $("preview-note").hidden = !note;
+  // Makes room for the preview, which is what the user asked to look at.
+  $("redaction-body").classList.toggle("reviewing", onlyRedacted);
+  $("preview-note").textContent = note;
   preview.replaceChildren(
-    ...exported.split(/(\[[A-Z_]+_\d+\])/).map((part) => {
+    ...text.split(/(\[[A-Z_]+_\d+\])/).map((part) => {
       const original = originals.get(part);
       if (original === undefined) return part;
       const mark = document.createElement("mark");
       mark.textContent = part;
-      mark.title = `Replaces: ${original}`;
+      mark.title = isRevealed(original) ? `Replaces: ${original.text}` : `${ONE[original.kind]}, hidden`;
       return mark;
     }),
   );
@@ -131,9 +225,22 @@ export function setUpRedaction(given: RedactionActions): void {
       return label;
     }),
   );
+  $("reveal-all").addEventListener("click", () => {
+    revealAll = !revealAll;
+    revealed = new Set();
+    actions.redraw();
+  });
+  $<HTMLInputElement>("only-redacted").addEventListener("change", (event) => {
+    onlyRedacted = (event.target as HTMLInputElement).checked;
+    $("preview").scrollTop = 0;
+    actions.redraw();
+  });
+  $("redact-suggestions").addEventListener("input", (event) => {
+    const suggestions = parseFieldNames((event.target as HTMLTextAreaElement).value);
+    actions.change((s) => ({ ...s, suggestions }));
+  });
   $<HTMLInputElement>("redact").addEventListener("change", (event) => {
     const enabled = (event.target as HTMLInputElement).checked;
-    $("redaction-body").hidden = !enabled;
     actions.change((s) => ({ ...s, enabled }));
   });
   $("redact-patterns").addEventListener("input", (event) => {

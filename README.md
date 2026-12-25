@@ -141,6 +141,8 @@ The same policy can provide prompts and redaction settings:
   "prompts": [{ "name": "Customer reply", "text": "Write a reply to the customer about the record below." }],
   "redaction": {
     "enabled": true,
+    "enforced": false,
+    "suggestedFields": ["u_patient_*"],
     "patterns": ["EMP-#####"],
     "domains": ["corp.example.com"],
     "sensitiveFields": [{ "table": "incident", "fields": ["caller_id"] }]
@@ -148,7 +150,9 @@ The same policy can provide prompts and redaction settings:
 }
 ```
 
-Its ID formats, domains and sensitive fields are added to each user's own and cannot be removed. `enabled` only decides whether redaction starts out on: once a user has changed any redaction setting, their own choice counts, including one made before the policy. Users can always turn redaction off or leave a value in, so this is a default and not a safeguard.
+Its ID formats, domains and sensitive fields are added to each user's own and cannot be removed. `enabled` only decides whether redaction starts out on: once a user has changed any redaction setting, their own choice counts, including one made before the policy. Users can turn redaction off or leave a value in, so this is a default and not a safeguard. `suggestedFields` adds column names to those suggested for marking, on any table.
+
+To require redaction, add `"enforced": true`. It is then on for everything it looks for, and users cannot turn any of it off or leave a value in. Add `"allowExceptions": true` as well to let them leave in values they have reviewed. A change of policy applies to an open popup or side panel straight away. Enforcement only covers what this extension exports: users can still copy text from the page itself, and detection can still miss things.
 
 ### Formats and prompts
 
@@ -164,7 +168,9 @@ The format and prompt stay as you left them, for every table. Presets do not cha
 
 ### Redacting sensitive data
 
-Tick **Redact sensitive data** above the preview to replace sensitive values with placeholders such as `[EMAIL_1]`. The same value always gets the same placeholder, so an LLM can still tell that two mentions are of the same person or machine.
+Tick **Redact sensitive data** above the preview to replace sensitive values with placeholders such as `[EMAIL_1]`. The same value always gets the same placeholder, so an LLM can still tell that two mentions are of the same person or machine. If the record already contains text such as `[EMAIL_1]`, that number is skipped and the export says the text was there before.
+
+The first time you open the extension, a short note explains how this differs from [Privacy mode](#privacy-mode), with a switch for each. **Compare with Privacy mode** opens it again.
 
 > **This cannot guarantee anonymity.** It works by matching patterns, so it will miss some things and flag others that are harmless. It does not recognise people's names, addresses or company names. Always read the preview before copying.
 
@@ -180,8 +186,12 @@ Tick **Redact sensitive data** above the preview to replace sensitive values wit
 The words it goes by are English.
 
 - **Overlaps:** when one match is inside another, such as a password in an internal URL, the whole is replaced and named after the more serious one.
-- **Review:** everything found in the export is listed above the preview, and placeholders are highlighted. Click a placeholder in the list to find it in the preview, and again for the next place. Untick a value to leave it in. That lasts until you close the popup, switch tabs, reload the page or move to another record.
+- **Where:** field values, labels and section titles, activity, attachment names, the link and the export's warnings.
+- **Review:** everything found in the export is listed above the preview, and placeholders are highlighted. The values are hidden in case you are sharing your screen: click **Show** for one or **Show values** for all, until you open another record. The field and activity lists show placeholders too, but the record's number stays in the heading.
+- **Only the redacted lines:** tick **Preview only redacted lines** to see just those, with a line either side. Copying still takes the whole export. Read the whole preview as well, since anything that was missed is not among them.
+- **Finding and leaving in:** click a placeholder in the list to find it in the preview, and again for the next place. Untick a value to leave it in. That lasts until you close the popup, switch tabs, reload the page or move to another record.
 - **Sensitive fields:** the value is also replaced wherever comments, authors or field changes repeat it, even if you leave the field itself out. Mark **Caller**, for example, to hide the caller's name throughout. Only the full value is found elsewhere, so "Abel" alone would stay when the caller is "Abel Tuter". Values under four characters are only replaced in the field itself. A value the page has not loaded cannot be found elsewhere, so use **Load the rest** first.
+- **Suggested fields:** fields that often hold personal details, such as **Caller** or **Watch list**, are offered for marking with one click. Nothing is marked until you do. Change the list under **What to look for**.
 - **Settings:** redaction is off until you turn it on, and then stays on for every table. Presets do not change it. Each table has its own sensitive fields.
 - **Dates and ticket numbers** are left as they are. To hide ticket numbers, add a format such as `INC#######`.
 
@@ -245,7 +255,7 @@ Everything happens in your browser. The extension makes no network requests of i
 | `activeTab` | Read a tab, only after you click the extension there |
 | `scripting` | Run the reader in that tab and its frames |
 | `sidePanel` | Stay open beside the page when you pin it |
-| `storage` | Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, prompts you write, and your redaction settings: ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values |
+| `storage` | Remember choices per table and presets: table names, field names, on/off settings, activity date range and limit, and the names you give presets, pinned fields, the export format, prompts you write, whether you have closed the privacy note, and your redaction settings: suggested fields, ID formats, domains and names of sensitive fields. Your choices, presets, pinned and sensitive fields are kept under the host name of the instance. Never record values |
 
 It asks for no access to your ServiceNow address, so it works on any instance. The only sites it has standing access to are the four LLMs, where it does nothing but paste when you click a button. On its way there the record is held in memory, and is never saved to disk.
 
