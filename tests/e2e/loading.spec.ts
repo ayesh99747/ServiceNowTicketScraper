@@ -37,7 +37,7 @@ test("shows how much has loaded, until everything has", async ({ extension }, in
   await info.attach("loading", { body: await popup.screenshot(), contentType: "image/png" });
   await expect.poll(() => visible(popup, "#loading"), { timeout: 12_000 }).toBe(false);
   expect(await visible(popup, "#notice")).toBe(false);
-  expect(await popup.evaluate("document.activeElement.id")).toBe("preview");
+  expect(await popup.evaluate("document.activeElement.id")).toBe("preview-toggle");
 
   const steps = await popup.evaluate<Step[]>("window.steps");
   const percents = steps.map((step) => step[3]!);

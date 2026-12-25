@@ -23,7 +23,7 @@ After rebuilding, click the reload arrow on the extension's card.
 
 1. Open a record, then click the extension.
 2. Choose the fields and activity types to include. Each table remembers its own choices.
-3. Check any warnings and the preview, then click **Copy**.
+3. Check any warnings, then click **Copy** or one of the LLM buttons. To read the text first, click **Preview Markdown**. It is collapsed each time you open the extension.
 
 **Ctrl+Enter** (**Cmd+Enter** on a Mac) copies and closes the popup. A pinned panel stays open. **Alt+Shift+M** opens the extension, unless something else already uses that shortcut. You can change it at `chrome://extensions/shortcuts`.
 

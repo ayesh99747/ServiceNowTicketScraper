@@ -149,3 +149,36 @@ test("masks the heading along with the field it comes from", async ({ extension 
   await popup.click('[data-field="number"] .mark');
   expect(await popup.text("#title")).toBe("[SENSITIVE_1]");
 });
+
+test("the preview is collapsed until the user, or something that needs it, opens it", async ({ extension }, info) => {
+  await extension.page.goto(`${extension.url}/incident.do`);
+  const popup = await extension.openPopup();
+  await expect.poll(() => popup.text("#title")).toBe("INC0010001");
+  const isShown = () => popup.evaluate<boolean>("document.querySelector('#preview').checkVisibility()");
+  const toggle = () => popup.click("#preview-toggle");
+  expect(await isShown()).toBe(false);
+  expect(await popup.evaluate("['#copy', '[data-chat=claude]'].every((el) => document.querySelector(el).checkVisibility())")).toBe(true);
+  await info.attach("collapsed", { body: await popup.screenshot(), contentType: "image/png" });
+  // Copies the whole export all the same.
+  await popup.evaluate("navigator.clipboard.writeText = async (text) => void (window.copied = text)");
+  await popup.click("#copy");
+  await expect.poll(() => popup.evaluate("window.copied")).toContain("INC0010001");
+  await toggle();
+  expect([await isShown(), await popup.evaluate("document.querySelector('#preview-toggle').ariaExpanded")]).toEqual([true, "true"]);
+  await info.attach("expanded", { body: await popup.screenshot(), contentType: "image/png" });
+  await toggle();
+  expect(await isShown()).toBe(false);
+
+  await popup.click("#redact");
+  await info.attach("collapsed-redacting", { body: await popup.screenshot(), contentType: "image/png" });
+  await popup.click("#findings .locate");
+  expect(await isShown()).toBe(true);
+  await toggle();
+  await popup.click("#only-redacted");
+  expect(await isShown()).toBe(true);
+  await toggle();
+  // The text has to be there to be copied by hand.
+  await popup.evaluate("navigator.clipboard.writeText = async () => { throw new Error('no'); }");
+  await popup.click("#copy");
+  await expect.poll(isShown).toBe(true);
+});

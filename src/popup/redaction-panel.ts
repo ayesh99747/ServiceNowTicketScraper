@@ -41,8 +41,14 @@ export function hideValues(): void {
   revealAll = false;
   revealed = new Set();
 }
+/** Collapsed each time this opens, since most exports are not read here. */
+function expandPreview(expanded: boolean): void {
+  $("preview-toggle").ariaExpanded = String(expanded);
+  $("preview-body").hidden = !expanded;
+}
 /** For when the preview is needed whole. */
 export function showWholePreview(): void {
+  expandPreview(true);
   onlyRedacted = false;
   $<HTMLInputElement>("only-redacted").checked = false;
 }
@@ -161,6 +167,7 @@ export function clearOutput(): void {
 
 /** Scrolls the preview to a placeholder, and on to the next one each time. */
 function locate(token: string): void {
+  expandPreview(true);
   const marks = [...$("preview").querySelectorAll("mark")].filter((mark) => mark.textContent === token);
   const at = marks.findIndex((mark) => mark.classList.contains("located"));
   for (const mark of $("preview").querySelectorAll(".located")) mark.classList.remove("located");
@@ -219,6 +226,7 @@ export function setUpRedaction(given: RedactionActions): void {
       return label;
     }),
   );
+  $("preview-toggle").addEventListener("click", () => expandPreview($("preview-body").hidden === true));
   $("reveal-all").addEventListener("click", () => {
     revealAll = !revealAll;
     revealed = new Set();
@@ -226,6 +234,7 @@ export function setUpRedaction(given: RedactionActions): void {
   });
   $<HTMLInputElement>("only-redacted").addEventListener("change", (event) => {
     onlyRedacted = (event.target as HTMLInputElement).checked;
+    if (onlyRedacted) expandPreview(true);
     $("preview").scrollTop = 0;
     actions.redraw();
   });

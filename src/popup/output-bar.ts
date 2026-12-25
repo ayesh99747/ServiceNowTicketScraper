@@ -31,6 +31,7 @@ export function showOutputSettings(next: State): void {
   select.replaceChildren(new Option("No prompt", ""), ...allPrompts(next.saved).map(({ id, name, managed }) => new Option(managed ? `${name} (organisation)` : name, id)));
   select.value = prompt?.id ?? "";
   $("prompt-edit").textContent = prompt ? "Edit" : "New";
+  $("preview-toggle").textContent = `Preview ${FORMAT_NAMES[next.settings.format]}`;
   $("copy").textContent = `Copy ${FORMAT_NAMES[next.settings.format]}`;
 }
 

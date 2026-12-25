@@ -59,7 +59,7 @@ function renderLoading(record: RecordSnapshot, more: boolean): void {
   loadButton.hidden = !more || loading;
   $("load-stopped").hidden = !stopped || loading || !more;
   $("load-stopped").textContent = stopped ? STOPPED[stopped] : "";
-  if (wasFocused) (loading ? cancelButton : more ? loadButton : $("preview")).focus();
+  if (wasFocused) (loading ? cancelButton : more ? loadButton : $("preview-toggle")).focus();
   if (!loading) return;
 
   const { fields, activity, percent } = loadProgress(record);

@@ -222,9 +222,12 @@
               </details>
             </div>
           </div>
-          <p id="preview-note" class="muted record-only" role="status" hidden></p>
           <div id="comparison" class="scroll collection-only" tabindex="0" role="region" aria-label="Comparison"></div>
-          <pre id="preview" class="scroll" tabindex="0" aria-label="Export preview"></pre>
+          <button type="button" id="preview-toggle" aria-expanded="false" aria-controls="preview-body">Preview Markdown</button>
+          <div id="preview-body" hidden>
+            <p id="preview-note" class="muted record-only" role="status" hidden></p>
+            <pre id="preview" class="scroll" tabindex="0" aria-label="Export preview"></pre>
+          </div>
         </section>
       </div>
 
