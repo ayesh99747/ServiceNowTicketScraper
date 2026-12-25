@@ -1,9 +1,14 @@
+import { StorageError } from "./storage.ts";
+
 /** Reads one of the settings an organisation makes through Chrome's enterprise policy. Undefined without one. */
 export async function readPolicy(name: "presets" | "prompts" | "redaction"): Promise<unknown> {
   try {
     return (await chrome.storage.managed.get<Record<string, unknown>>(name))[name];
-  } catch {
-    return undefined; // No policy is set.
+  } catch (cause) {
+    // Some builds of Chrome have no policies at all.
+    if (/not (?:available|supported)/i.test(String(cause))) return undefined;
+    // Going on without it could turn off redaction that the organisation enforces.
+    throw new StorageError("Your organisation's settings could not be read.", { cause });
   }
 }
 

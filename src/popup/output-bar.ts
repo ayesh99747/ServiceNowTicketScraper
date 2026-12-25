@@ -1,5 +1,6 @@
 import type { ExportFormat } from "../shared/export.ts";
-import { MAX_NAME_LENGTH, nameProblem } from "../shared/presets.ts";
+import { SAVED } from "../shared/limits.ts";
+import { nameProblem } from "../shared/presets.ts";
 import { allPrompts, isBuiltIn, type OutputSettings, type Prompt } from "../shared/prompts.ts";
 import { $ } from "./dom.ts";
 
@@ -61,7 +62,7 @@ function closeForm(): void {
 export function setUpOutput(actions: OutputActions): void {
   const name = $<HTMLInputElement>("prompt-name");
   const text = $<HTMLTextAreaElement>("prompt-text");
-  name.maxLength = MAX_NAME_LENGTH;
+  name.maxLength = SAVED.nameLength;
 
   $("format").addEventListener("change", (event) => actions.change({ format: (event.target as HTMLSelectElement).value as ExportFormat }));
   $("prompt").addEventListener("change", (event) => {

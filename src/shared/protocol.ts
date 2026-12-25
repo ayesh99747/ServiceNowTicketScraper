@@ -1,5 +1,8 @@
 import type { RecordSnapshot } from "./types.ts";
 
+/** Why loading the rest of a record ended early. */
+export type StopReason = "cancelled" | "timed-out" | "failed";
+
 export const PORT_NAME = "record-snapshots";
 
 /** Sent by the content script in each frame, once on connect and again whenever its result changes. */
@@ -7,6 +10,8 @@ export interface FrameReport {
   /** Which load of which page this is, unique across tabs. Added on arrival, since a page cannot know it. */
   documentId?: string;
   snapshot: RecordSnapshot | null;
+  /** Reading the page went wrong, as opposed to finding no record on it. */
+  failed: boolean;
   /** Host name of the page, or empty for a frame that has none of its own. */
   instance: string;
   /** False for frames with no size, which the user cannot see. */
@@ -18,7 +23,7 @@ export interface FrameReport {
   /** Whether a "load the rest" request is running. */
   loadingRest: boolean;
   /** Why the last such request for this record ended early, if it did. */
-  stoppedLoading: "cancelled" | "timed-out" | null;
+  stoppedLoading: StopReason | null;
 }
 
 /** Sent by a popup as it opens. A panel pinned in the same window answers true and takes over. */

@@ -1,0 +1,55 @@
+/** Every wait and limit that is a judgement rather than a fact, in one place. Times are in milliseconds. */
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+
+/** Reading a page as it changes. */
+export const READING = {
+  /** Quiet time to wait for after a change. */
+  settle: 200,
+  /** Longest to wait for that, since some pages never stop changing. */
+  longestWait: 1 * SECOND,
+  /** Before looking again when there is no record yet, or a frame has gone. */
+  lookAgain: 1.5 * SECOND,
+};
+
+/** Load the rest. The popup and README say it runs for a minute at most. */
+export const LOADING = {
+  total: 1 * MINUTE,
+  /** For one part of the page to appear after scrolling to it. */
+  part: 1.5 * SECOND,
+  poll: 50,
+  /** Some listed parts never load. Give up on that part of the page after this many in a row. */
+  missesInARow: 3,
+};
+
+/** Bringing a record to a chat. */
+export const CHAT = {
+  /** Between looks for the chat box. */
+  poll: 400,
+  /** Before a note on the page says what it is waiting for. */
+  explainAfter: 12 * SECOND,
+  noteStays: 12 * SECOND,
+  /** Long enough to sign in. */
+  giveUp: 3 * MINUTE,
+  /** For the user to answer when Chrome asks for access. */
+  waitForAccess: 5 * MINUTE,
+};
+
+/** What can be typed, saved or imported. */
+export const SAVED = {
+  nameLength: 40,
+  promptLength: 20_000,
+  presetsPerFile: 500,
+  fieldsPerPreset: 2000,
+};
+
+/** Shortest text to act on. Anything less would match half the record. */
+export const REDACTION = {
+  idFormat: 3,
+  /** A sensitive value to look for elsewhere. Shorter ones, such as "Yes" or "New", are too common. */
+  repeatedValue: 4,
+};
+
+/** The page structure copied for whoever maintains this. */
+export const STRUCTURE = { lines: 600, depth: 60 };

@@ -23,9 +23,20 @@ The popup, in `src/popup`, is split by responsibility:
 | `preferences-controller.ts` | Applies and saves choices: fields, options, activity and redaction |
 | `preset-controller.ts` | Saves, applies, imports and exports presets |
 | `export-controller.ts` | Writes the export, shows it and copies it |
+| `problems.ts` | Tells the user when something went wrong |
 | `*-panel.ts`, `*-bar.ts`, `field-list.ts`, `privacy-intro.ts` | Draw one part of the window each, and report what the user does |
 
 Keep anything that belongs to one record in the session, which drops it when the record changes. `session.current` is null while settings load, and nothing may be shown or copied then. After waiting for anything, check `session.isAt(place)` before applying the result, because the user may have moved on.
+
+### When something fails
+
+Read and write storage only through `src/shared/storage.ts`, whose errors carry a message for the user. Then show it in one of three ways:
+
+- **Nothing can be shown:** `showMessage` in `popup.ts` takes the place of the record, with **Try again** where that can help. Settings or a policy that cannot be read end up here. Never go on with defaults instead, because redaction could then be off without the user knowing.
+- **The record is fine, but something else is not:** `showProblem` puts a bar on top. Save a choice that already applies with `keepSaved`, which offers to try again.
+- **A form or a click failed:** say so in the form, which stays open, or with `setStatus` beside the buttons.
+
+Waits and limits are in `src/shared/limits.ts`. The popup and README also say how long **Load the rest** runs, so change them together.
 
 Both adapters are split the same way:
 
@@ -62,9 +73,9 @@ Each adapter's `values.ts` holds an ordered list of readers. Each returns the di
 
 ## Add or fix a chat
 
-`src/shared/chats.ts` lists the chats: where each opens, which addresses it may redirect to, and selectors for its chat box. Add the same addresses to `host_permissions` in the manifest, and a logo named after the `id` to `src/popup/logos`. If a site changes and pasting stops working, look at its selectors first. Without a match, the largest text box is used.
+`src/shared/chats.ts` lists the chats: where each opens and which addresses it may redirect to. `src/background/editors.ts` says where each keeps its chat box. Add the same addresses to `host_permissions` in the manifest, and a logo named after the `id` to `src/popup/logos`. If a site changes and pasting stops working, look at its selectors in `editors.ts` first. Without a match, the largest text box is used.
 
-The popup closes when a tab opens, so `src/background/index.ts` does the pasting. `paste.ts` must never press a key, click or submit. It sends a paste event rather than typing, because an editor can take a typed line break for Enter.
+The popup closes when a tab opens, so the background script does the pasting. `requests.ts` there follows each request from being accepted to its end, including the wait if Chrome has to ask for access, and `deliver.ts` opens the tab and waits for the chat box. `paste.ts` must never press a key, click or submit. It sends a paste event rather than typing, because an editor can take a typed line break for Enter.
 
 ## Identifying fields
 

@@ -1,17 +1,21 @@
 import { savePins, selectPopulated } from "../shared/field-tools.ts";
+import type { Place } from "../shared/instances.ts";
 import { savePreferences, setAllSelected, setSelected, type TablePreferences } from "../shared/preferences.ts";
 import { differs, type Preset } from "../shared/presets.ts";
 import { type RedactionSettings, saveRedaction, saveSensitiveFields, withPolicy } from "../shared/redact.ts";
-import { setUpActivity } from "./activity-panel.ts";
+import { clearActivity, setUpActivity } from "./activity-panel.ts";
 import { $ } from "./dom.ts";
 import { renderOutput } from "./export-controller.ts";
-import { renderFieldList, setUpFieldList, showSelection } from "./field-list.ts";
+import { clearFieldList, renderFieldList, setUpFieldList, showSelection } from "./field-list.ts";
 import { renderPresets } from "./preset-bar.ts";
 import { setUpIntro } from "./privacy-intro.ts";
+import { keepSaved } from "./problems.ts";
 import { type Current, session } from "./record-session.ts";
-import { setUpRedaction, showSwitches } from "./redaction-panel.ts";
+import { clearOutput, setUpRedaction, showSwitches } from "./redaction-panel.ts";
 
 /** Applies and saves what the user chooses for the record's table: fields, options, activity and redaction. */
+
+const about = (what: string, { table, instance }: Place) => JSON.stringify([what, instance, table]);
 
 export const activePreset = ({ presets, prefs }: Current): Preset | null => presets.find(({ id }) => id === prefs.preset?.id) ?? null;
 
@@ -28,6 +32,15 @@ function renderFields(fresh = false): void {
   const masked = enabled ? new Map(session.redacted(current).record.fields.map(({ name, value }) => [name, value])) : null;
   const sensitive = enabled && kinds.sensitive ? new Set([...sensitiveFields, ...policy.sensitiveFields]) : null;
   renderFieldList({ fields: record.fields, prefs, pinned, sensitive, masked, locked: policy.sensitiveFields }, fresh);
+}
+
+/** Leaves nothing of the last record behind when there is no other to take its place. */
+export function clearRecord(): void {
+  $("title").textContent = "";
+  $("warnings").replaceChildren();
+  clearFieldList();
+  clearActivity();
+  clearOutput();
 }
 
 /** `fresh` when the choices were replaced as a whole. */
@@ -56,7 +69,7 @@ export function replaceChoices(prefs: TablePreferences): void {
   const { current } = session;
   if (!current) return;
   session.change({ prefs });
-  void savePreferences(current.place, prefs);
+  keepSaved(about("choices", current.place), () => savePreferences(current.place, prefs));
   renderRecord(true);
 }
 
@@ -67,7 +80,7 @@ function update(change: (prefs: TablePreferences) => TablePreferences): void {
   const preset = activePreset({ ...current, prefs });
   if (preset) prefs = { ...prefs, preset: { id: preset.id, edited: differs(prefs, preset, current.record.fields) } };
   session.change({ prefs });
-  void savePreferences(current.place, prefs);
+  keepSaved(about("choices", current.place), () => savePreferences(current.place, prefs));
   showPresets();
   showSelection(prefs);
   renderOutput();
@@ -84,7 +97,7 @@ function togglePin(name: string): void {
   if (!current) return;
   const pinned = toggled(current.pinned, name);
   session.change({ pinned });
-  void savePins(current.place, pinned);
+  keepSaved(about("pins", current.place), () => savePins(current.place, pinned));
   renderFields();
 }
 
@@ -93,7 +106,7 @@ function changeSensitive(change: (names: ReadonlySet<string>) => Set<string>): v
   if (!current) return;
   const sensitiveFields = change(current.sensitiveFields);
   session.change({ sensitiveFields });
-  void saveSensitiveFields(current.place, sensitiveFields);
+  keepSaved(about("sensitive", current.place), () => saveSensitiveFields(current.place, sensitiveFields));
   renderFields();
   renderOutput();
 }
@@ -103,7 +116,7 @@ function changeRedaction(change: (settings: RedactionSettings) => RedactionSetti
   if (!current) return;
   const redaction = change(current.redaction);
   session.change({ redaction });
-  void saveRedaction(redaction);
+  keepSaved("redaction", () => saveRedaction(redaction));
   showSwitches(redaction, current.policy);
   renderFields();
   renderOutput();

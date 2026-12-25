@@ -4,9 +4,10 @@ import { copyExport, exportNow, loadOutputSettings, setUpExport } from "./export
 import { setUpLoading, showPageStatus } from "./load-panel.ts";
 import { bestReport, readStructure, watchPage, type PageState, type PageWatch } from "./page-connection.ts";
 import { followWindow, handOverToPanel, inPanel, setUpPanelButtons } from "./panel.ts";
-import { renderRecord, setUpPreferences } from "./preferences-controller.ts";
+import { clearRecord, renderRecord, setUpPreferences } from "./preferences-controller.ts";
 import { setUpPresetActions } from "./preset-controller.ts";
-import { readSettings, session } from "./record-session.ts";
+import { catchTheRest, messageOf } from "./problems.ts";
+import { type Current, readSettings, session } from "./record-session.ts";
 import { hideValues, showRedactionSettings } from "./redaction-panel.ts";
 
 /** Follows the tab, and shows its record or why there is none. The controllers do the rest. */
@@ -16,20 +17,25 @@ type OpenPage = Extract<PageState, { loadRest(): void }>;
 let page: OpenPage | null = null;
 let watched: { tabId: number; page: PageWatch } | null = null;
 let access = true;
+/** What the button on the message does. */
+let retry: (() => void) | null = null;
 
-function showMessage(title: string, body = "", action: "describe" | "open-form" | null = null): void {
+function showMessage(title: string, body = "", action: "describe" | "open-form" | (() => void) | null = null): void {
   $("record").hidden = true;
   $("message").hidden = false;
   $("message-title").textContent = title;
   $("message-body").textContent = body;
   $("structure").hidden = action !== "describe";
   $("open-details").hidden = action !== "open-form";
+  retry = typeof action === "function" ? action : null;
+  $("try-again").hidden = !retry;
 }
 
 async function onPageChange(state: PageState): Promise<void> {
   access = state.kind !== "no-access";
   if (state.kind === "no-access") {
     session.receive(null, { instance: "", documentId: "" });
+    clearRecord();
     if (inPanel) showMessage("Click the extension's icon to read this tab", "Open a ServiceNow record, then click the icon in Chrome's toolbar. The extension can only read a tab after you do.");
     else showMessage("This page can't be read", "Open a ServiceNow record in this tab, then click the extension again.");
     return;
@@ -40,6 +46,11 @@ async function onPageChange(state: PageState): Promise<void> {
   const { isOtherRecord, isOtherTable } = session.receive(best?.snapshot ?? null, { instance: best?.instance ?? "", documentId: best?.documentId ?? "" });
   if (isOtherRecord) hideValues();
   if (!session.hasRecord) {
+    clearRecord();
+    if (state.reports.some(({ failed }) => failed)) {
+      showMessage("This page could not be read", "Something on it was not as expected. Reload the page and open this again.", "describe");
+      return;
+    }
     if (state.openForm) {
       showMessage("The record's fields are on another tab", "This tab only shows a summary. Open the Details tab to read the whole record.", "open-form");
       return;
@@ -53,17 +64,30 @@ async function onPageChange(state: PageState): Promise<void> {
   // What is shown is still the last record's, so it must not be copied while the choices load.
   $<HTMLButtonElement>("copy").disabled = true;
   if (isOtherTable) showMessage("Reading the page…");
-  const loaded = await session.load(async (place) => {
-    const [settings] = await Promise.all([readSettings(place), outputReady, preferencesReady]);
-    return settings;
-  });
+  let loaded: Current | null;
+  try {
+    loaded = await session.load(async (place) => {
+      const [settings] = await Promise.all([readSettings(place), outputReady, preferencesReady]);
+      return settings;
+    });
+  } catch (error) {
+    // Going on with defaults could export what the user had set to be redacted, and then save them over the real ones.
+    showMessage(messageOf(error), "The record is not shown, because it could be copied without your redaction settings.", reloadSettings);
+    return;
+  }
   if (!loaded) return;
   showRedactionSettings(loaded.redaction, loaded.policy);
   renderRecord(true);
 }
 
+function readOutputSettings(): Promise<void> {
+  const ready = loadOutputSettings();
+  ready.catch(() => {}); // Reported by whoever waits for it.
+  return ready;
+}
+
 function reloadSettings(): void {
-  outputReady = loadOutputSettings();
+  outputReady = readOutputSettings();
   if (!session.hasRecord || !page) return;
   session.reloadSettings();
   void onPageChange(page);
@@ -83,18 +107,21 @@ function watch(tabId: number): void {
   if (watched?.tabId === tabId) return;
   watched?.page.stop();
   session.leave();
+  clearRecord();
   access = true;
   showMessage("Reading the page…");
   $("structure-status").textContent = "";
   watched = { tabId, page: watchPage(tabId, (state) => void onPageChange(state)) };
 }
 
-let outputReady = loadOutputSettings();
+catchTheRest();
+let outputReady = readOutputSettings();
 const preferencesReady = setUpPreferences();
 setUpExport();
 setUpPresetActions();
 setUpLoading(() => page?.loadRest(), () => page?.cancelLoad());
-setUpChats(exportNow, (message) => ($("status").textContent = message));
+setUpChats(exportNow);
+$("try-again").addEventListener("click", () => retry?.());
 for (const id of ["open-details", "open-details-notice"]) $(id).addEventListener("click", () => page?.openForm?.());
 $("copy-structure").addEventListener("click", () => watched && void copyStructure(watched.tabId));
 document.addEventListener("keydown", async (event) => {
@@ -129,4 +156,4 @@ async function start(): Promise<void> {
 }
 // An organisation can change its policy at any time, and one that enforces redaction should not wait.
 chrome.storage.managed.onChanged?.addListener(reloadSettings);
-void start();
+start().catch(() => showMessage("This page can't be read", "Something went wrong while opening.", () => location.reload()));

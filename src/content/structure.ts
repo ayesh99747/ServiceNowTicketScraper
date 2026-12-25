@@ -1,7 +1,6 @@
+import { STRUCTURE } from "../shared/limits.ts";
 import { deepElements, shadowOf } from "./dom.ts";
 
-const MAX_LINES = 600;
-const MAX_DEPTH = 60;
 
 /** Component names can embed record ids and paths can hold anything, so keep only their shape. */
 const nameOf = (el: Element) => el.localName.replace(/[0-9a-f]{32}/gi, "<id>");
@@ -32,7 +31,7 @@ function describe(el: Element, depth: number): string[] {
     ...["name", "table", "sys-id"].filter((name) => el.hasAttribute(name)).map((name) => `has ${name}`),
   ].filter(Boolean);
   const line = `${" ".repeat(depth)}${nameOf(el)} (${notes.join(", ")})`;
-  if (display === "none" || depth >= MAX_DEPTH) return [line];
+  if (display === "none" || depth >= STRUCTURE.depth) return [line];
 
   const groups: { text: string; count: number }[] = [];
   for (const child of childrenOf(el)) {
@@ -52,6 +51,6 @@ export function describeStructure(doc: Document): string {
   const lines = childrenOf(doc.body ?? doc.documentElement).flatMap((el) => describe(el, 0)).join("\n").split("\n").filter(Boolean);
   const named = [...deepElements(doc)].filter((el) => el.hasAttribute("name") && el.localName.includes("-"));
   const tags = [...new Set(named.map(nameOf))].join(", ") || "none";
-  const cut = lines.length > MAX_LINES ? [`(${lines.length - MAX_LINES} more lines left out)`] : [];
-  return [`Frame ${pathShape(doc.location.pathname)} ${innerWidth}x${innerHeight}`, `Components with a name: ${tags}`, ...lines.slice(0, MAX_LINES), ...cut].join("\n");
+  const cut = lines.length > STRUCTURE.lines ? [`(${lines.length - STRUCTURE.lines} more lines left out)`] : [];
+  return [`Frame ${pathShape(doc.location.pathname)} ${innerWidth}x${innerHeight}`, `Components with a name: ${tags}`, ...lines.slice(0, STRUCTURE.lines), ...cut].join("\n");
 }

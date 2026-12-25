@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 const root = resolve(process.argv[2] ?? ".");
 const load = (path) => import(pathToFileURL(resolve(root, "src", path)).href);
 const { buildHistory, keepEntries } = await load("content/adapters/workspace/history.ts");
-const { defaultRedaction, redactRecord } = await load("shared/redact.ts");
+const { defaultRedaction, redactRecord, Search } = await load("shared/redact.ts");
 const { findingsIn } = await load("popup/redaction-panel.ts");
 const { buildExport } = await load("shared/export.ts");
 const { renderMarkdown } = await load("shared/markdown.ts");
@@ -62,8 +62,8 @@ for (const [name, of] of Object.entries(cases)) {
   let run = 0;
   // Other settings each time, so that nothing found before can be used again.
   time("  redact, first time", () => redactRecord(of, { ...settings, patterns: [...settings.patterns, `X${run++}-##`] }, new Set(["caller_id"]), new Set()));
-  redact();
-  time("  redact, again with the same settings", redact);
+  const search = Search && new Search();
+  time("  redact, again with the same settings", () => redactRecord(of, settings, new Set(["caller_id"]), new Set(), search));
   time("  write Markdown", () => renderMarkdown(buildExport(safe, defaultPreferences(), { now: new Date(0), boundary: "x", redacted: 0 })));
   time("  count placeholders", () => findingsIn(text, doc, findings));
 }

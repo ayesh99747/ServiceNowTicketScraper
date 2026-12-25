@@ -13,6 +13,7 @@ import { $ } from "./dom.ts";
 import { renderNotice } from "./load-panel.ts";
 import { setUpOutput, showOutputSettings } from "./output-bar.ts";
 import { renderIntro } from "./privacy-intro.ts";
+import { keepSaved, setStatus } from "./problems.ts";
 import { session } from "./record-session.ts";
 import { findingsIn, showFindings, showPreview, showSuggestions, showWholePreview } from "./redaction-panel.ts";
 
@@ -48,7 +49,7 @@ export function renderOutput(): void {
   const entries = selection.chosen.size;
   $("field-count").textContent = `${chosen} of ${record.fields.length} fields`;
   $("size").textContent = `${exported.length.toLocaleString()} characters, ~${estimateTokens(exported).toLocaleString()} tokens, ${entries} activity ${entries === 1 ? "entry" : "entries"}${enabled ? `, ${replaced} ${replaced === 1 ? "value" : "values"} redacted` : ""}`;
-  $("status").textContent = "";
+  setStatus("");
   renderNotice(record, prefs);
   renderPrivacy(chosen, record, prefs, selection);
   renderIntro({ privacy: prefs.privacy, redaction: enabled, enforced: policy.enforced });
@@ -80,15 +81,14 @@ export function exportNow(): string | null {
 export async function copyExport(): Promise<boolean> {
   const text = exportNow();
   if (text === null) return false;
-  const status = $("status");
   try {
     await navigator.clipboard.writeText(text);
-    status.textContent = "Copied to clipboard";
+    setStatus("Copied to clipboard");
     return true;
   } catch {
     showWholePreview();
     renderOutput();
-    status.textContent = "Copy failed. Select the preview text and copy it.";
+    setStatus("Copy failed. Select the preview text and copy it.", true);
     return false;
   }
 }
@@ -102,9 +102,15 @@ export async function loadOutputSettings(): Promise<void> {
 
 function changeOutput(settings: Partial<OutputSettings>): void {
   output = { ...output, ...settings };
-  void saveOutput(output);
+  const chosen = output;
+  keepSaved("output", () => saveOutput(chosen));
   showOutputSettings({ settings: output, saved: savedPrompts });
   renderOutput();
+}
+
+function keepPrompts(): void {
+  const prompts = savedPrompts;
+  keepSaved("prompts", () => savePrompts(prompts));
 }
 
 export function setUpExport(): void {
@@ -112,12 +118,12 @@ export function setUpExport(): void {
     change: changeOutput,
     save(prompt) {
       savedPrompts = [...savedPrompts.filter(({ id }) => id !== prompt.id), prompt];
-      void savePrompts(savedPrompts);
+      keepPrompts();
       changeOutput({ promptId: prompt.id });
     },
     remove(removed) {
       savedPrompts = savedPrompts.filter(({ id }) => id !== removed);
-      void savePrompts(savedPrompts);
+      keepPrompts();
       changeOutput({ promptId: allPrompts(savedPrompts).some(({ id }) => id === removed) ? removed : null });
     },
   });

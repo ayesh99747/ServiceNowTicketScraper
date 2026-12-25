@@ -170,6 +170,14 @@ export function showFindings(items: { finding: Finding; count: number }[], polic
   $("no-findings").hidden = items.length > 0;
 }
 
+/** Takes the record's text off the page, which is only hidden when there is no record to show. */
+export function clearOutput(): void {
+  shown = previewed = "";
+  $("findings").replaceChildren();
+  $("preview").replaceChildren();
+  hideValues();
+}
+
 /** Scrolls the preview to a placeholder, and on to the next one each time. */
 function locate(token: string): void {
   const marks = [...$("preview").querySelectorAll("mark")].filter((mark) => mark.textContent === token);

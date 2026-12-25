@@ -1,4 +1,5 @@
 import type { PanelRequest } from "../shared/protocol.ts";
+import { showProblem } from "./problems.ts";
 
 /** Chrome closes a popup when the page is clicked. The same page in the side panel stays open. */
 export const inPanel = location.pathname === "/panel.html";
@@ -18,7 +19,11 @@ export function setUpPanelButtons(windowId: number): void {
     button.title = inPanel ? "Closes this panel" : "Keeps this open beside the page while you work";
     button.addEventListener("click", async () => {
       // Chrome only opens the panel in direct response to the click, so nothing may be awaited first.
-      if (!inPanel) await chrome.sidePanel.open({ windowId });
+      try {
+        if (!inPanel) await chrome.sidePanel.open({ windowId });
+      } catch {
+        return showProblem("panel", "The side panel could not be opened.");
+      }
       window.close();
     });
   }

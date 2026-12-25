@@ -6,7 +6,7 @@ import { loadRedaction, withPolicy } from "../../src/shared/redact.ts";
 const original = globalThis.chrome;
 afterEach(() => void (globalThis.chrome = original));
 function stub(policy: Record<string, unknown> | null, local: Record<string, unknown> = {}) {
-  const managed = { get: async () => (policy ? policy : Promise.reject(new Error("No policy"))) };
+  const managed = { get: async () => (policy ? policy : Promise.reject(new Error('"managed" is not available in this instance of Chrome'))) };
   globalThis.chrome = { storage: { managed, local: { get: async () => local, set: async (items: object) => void Object.assign(local, items) } } } as unknown as typeof chrome;
   return local;
 }

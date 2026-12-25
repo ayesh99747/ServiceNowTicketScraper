@@ -1,3 +1,5 @@
+import { read, write } from "./storage.ts";
+
 /** Where a table's settings are kept. Every ServiceNow instance has its own, which never affect another's. */
 export interface Place {
   table: string;
@@ -15,7 +17,7 @@ const keyOf = (kind: Kind, { table, instance }: Place) => `${instance === undefi
 export async function loadSetting<T>(kind: Kind, place: Place): Promise<{ value: T | undefined; own: boolean }> {
   const key = keyOf(kind, place);
   const before = keyOf(kind, { table: place.table });
-  const stored = await chrome.storage.local.get<Record<string, T | undefined>>([key, before]);
+  const stored = await read<Record<string, T>>("local", [key, before]);
   return stored[key] === undefined ? { value: stored[before], own: false } : { value: stored[key], own: true };
 }
-export const saveSetting = (kind: Kind, place: Place, value: unknown): Promise<void> => chrome.storage.local.set({ [keyOf(kind, place)]: value });
+export const saveSetting = (kind: Kind, place: Place, value: unknown): Promise<void> => write("local", { [keyOf(kind, place)]: value });

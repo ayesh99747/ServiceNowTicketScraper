@@ -1,6 +1,8 @@
 import { loadSetting, type Place, saveSetting } from "./instances.ts";
 import { type DetectOptions, detector, KINDS, mergeSpans, type Kind, type Span } from "./detect.ts";
+import { REDACTION } from "./limits.ts";
 import { listOf, propertiesOf, readPolicy, textsOf } from "./policy.ts";
+import { read, write } from "./storage.ts";
 import type { ExtractedField, RecordSnapshot } from "./types.ts";
 
 /** Kept for all tables, apart from presets, so that switching preset can never turn it off. */
@@ -35,26 +37,39 @@ const TOKEN: Record<Kind, string> = {
   sensitive: "SENSITIVE", credential: "CREDENTIAL", email: "EMAIL", url: "INTERNAL_URL", ip: "IP", identifier: "ID", phone: "PHONE",
 };
 const TOKENS = Object.values(TOKEN).join("|");
-/** Shorter values, such as "Yes" or "New", are too common to look for elsewhere. */
-const MIN_REPEATED = 4;
 
 /**
  * Remembers what was found in each text while the settings stay the same, because a page that loads
- * more activity reports all of it again. Keeps only the texts of the last record that was redacted.
+ * more activity reports all of it again. Holds the texts of the last record, so its owner must clear it.
  */
-const search: { key: string; find: (text: string) => Span[]; found: Map<string, Span[]> } = { key: "", find: () => [], found: new Map() };
-function searcher({ kinds, patterns, domains, values }: DetectOptions): (text: string) => Span[] {
-  const key = JSON.stringify([kinds, patterns, domains, values]);
-  const earlier = key === search.key ? search.found : new Map<string, Span[]>();
-  if (key !== search.key) search.find = detector({ kinds, patterns, domains, values });
-  search.key = key;
-  const { find } = search;
-  const found = (search.found = new Map<string, Span[]>());
-  return (text) => {
-    let spans = found.get(text);
-    if (!spans) found.set(text, (spans = earlier.get(text) ?? find(text)));
-    return spans;
-  };
+export class Search {
+  #key = "";
+  #find: (text: string) => Span[] = () => [];
+  #found = new Map<string, Span[]>();
+
+  using({ kinds, patterns, domains, values }: DetectOptions): (text: string) => Span[] {
+    const key = JSON.stringify([kinds, patterns, domains, values]);
+    if (key !== this.#key) {
+      this.clear();
+      this.#find = detector({ kinds, patterns, domains, values });
+      this.#key = key;
+    }
+    const earlier = this.#found;
+    // Starts anew each time, so that texts no longer in the record are let go.
+    const found = (this.#found = new Map<string, Span[]>());
+    const find = this.#find;
+    return (text) => {
+      let spans = found.get(text);
+      if (!spans) found.set(text, (spans = earlier.get(text) ?? find(text)));
+      return spans;
+    };
+  }
+  /** The settings can hold values as well, those of sensitive fields. */
+  clear(): void {
+    this.#key = "";
+    this.#find = () => [];
+    this.#found = new Map();
+  }
 }
 
 /** What a field holds, when its name says so and its value alone might not. */
@@ -82,6 +97,7 @@ export function redactRecord(
   /** Names of the fields marked sensitive on this table. */
   sensitiveFields: ReadonlySet<string>,
   kept: ReadonlySet<string>,
+  search = new Search(),
 ): { record: RecordSnapshot; findings: Finding[] } {
   if (!settings.enabled) return { record, findings: [] };
   const findings = new Map<string, Finding>();
@@ -114,14 +130,14 @@ export function redactRecord(
   const values = marked
     .flatMap(({ value }) => (value.includes("\n") ? [value] : [value, ...value.split(/,\s+/)]))
     .map((value) => value.trim())
-    .filter((value) => value.length >= MIN_REPEATED);
+    .filter((value) => value.length >= REDACTION.repeatedValue);
   let host = "";
   try {
     host = new URL(record.url).hostname;
   } catch {
     // An unsaved record has no address.
   }
-  const find = searcher({ ...settings, values: [...new Set(values)], domains: [...settings.domains, host].filter(Boolean) });
+  const find = search.using({ ...settings, values: [...new Set(values)], domains: [...settings.domains, host].filter(Boolean) });
 
   const clean = (text: string): string => {
     if (!text) return text;
@@ -224,7 +240,7 @@ export const withPolicy = (settings: RedactionSettings, policy: RedactionPolicy)
 });
 
 export async function loadRedaction(place: Place): Promise<{ settings: RedactionSettings; sensitiveFields: Set<string>; policy: RedactionPolicy }> {
-  const stored = await chrome.storage.local.get(SETTINGS_KEY);
+  const stored = await read<Record<string, unknown>>("local", SETTINGS_KEY);
   const sensitive = await loadSetting<string[]>("sensitive", place);
   const saved = stored[SETTINGS_KEY] as Partial<RedactionSettings> | undefined;
   const given = propertiesOf(await readPolicy("redaction"));
@@ -244,16 +260,14 @@ export async function loadRedaction(place: Place): Promise<{ settings: Redaction
     sensitiveFields: new Set(sensitive.value),
   };
 }
-export const saveRedaction = (settings: RedactionSettings) => chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+export const saveRedaction = (settings: RedactionSettings) => write("local", { [SETTINGS_KEY]: settings });
 export const saveSensitiveFields = (place: Place, names: Iterable<string>) => saveSetting("sensitive", place, [...names]);
 
-/** Shortest ID format or domain accepted. Anything less would match half the text. */
-const MIN_FORMAT = 3;
 /** One entry per line or comma. Domains may be pasted as addresses. */
-export const parsePatterns = (text: string) => [...new Set(text.split(/[\n,]/).map((line) => line.trim()).filter((line) => line.length >= MIN_FORMAT))];
+export const parsePatterns = (text: string) => [...new Set(text.split(/[\n,]/).map((line) => line.trim()).filter((line) => line.length >= REDACTION.idFormat))];
 /** Column names, which are lower case in ServiceNow. */
 export const parseFieldNames = (text: string) => parsePatterns(text).map((line) => line.toLowerCase()).filter((name) => /^[a-z0-9_.*]+$/.test(name) && /[a-z]/.test(name));
 export const parseDomains = (text: string) =>
   parsePatterns(text)
     .map((line) => line.toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/^(?:\*?\.)+/, "").replace(/[/:?#].*$/, ""))
-    .filter((domain) => domain.length >= MIN_FORMAT && /^[\w.-]+$/.test(domain));
+    .filter((domain) => domain.length >= REDACTION.idFormat && /^[\w.-]+$/.test(domain));

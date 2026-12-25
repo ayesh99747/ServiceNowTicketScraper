@@ -1,6 +1,9 @@
-import { MAX_NAME_LENGTH, nameProblem, type Preset } from "../shared/presets.ts";
+import { SAVED } from "../shared/limits.ts";
+import { nameProblem, type Preset } from "../shared/presets.ts";
 import { $ } from "./dom.ts";
+import { messageOf, showProblem } from "./problems.ts";
 
+/** Those that save reject with a message for the user, and then change nothing. */
 export interface PresetActions {
   /** Null when the user stops using a preset, which selects everything again. */
   choose(id: string | null): void;
@@ -10,7 +13,7 @@ export interface PresetActions {
   remove(): Promise<void>;
   /** Offers the table's own presets as a file. */
   exportFile(): void;
-  /** Resolves to what was done. Rejects with a message for the user. */
+  /** Resolves to what was done. */
   importFile(text: string): Promise<string>;
 }
 interface State {
@@ -81,7 +84,7 @@ function setUpImport(actions: PresetActions): void {
       status.textContent = await actions.importFile(contents);
       close();
     } catch (error) {
-      status.textContent = error instanceof Error ? error.message : "The import failed.";
+      status.textContent = messageOf(error);
     }
   };
   $("preset-export").addEventListener("click", () => actions.exportFile());
@@ -112,7 +115,7 @@ function setUpImport(actions: PresetActions): void {
 
 export function setUpPresets(actions: PresetActions): void {
   const input = $<HTMLInputElement>("preset-name");
-  input.maxLength = MAX_NAME_LENGTH;
+  input.maxLength = SAVED.nameLength;
   setUpImport(actions);
   $("preset").addEventListener("change", (event) => {
     closeForm();
@@ -125,7 +128,8 @@ export function setUpPresets(actions: PresetActions): void {
     actions.choose(state.active!.id);
     $("preset").focus();
   });
-  $("preset-update").addEventListener("click", () => void actions.update());
+  const update = () => actions.update().catch((error) => showProblem("preset", `The preset was not changed. ${messageOf(error)}`));
+  $("preset-update").addEventListener("click", update);
 
   const cancel = () => {
     closeForm();
@@ -145,10 +149,19 @@ export function setUpPresets(actions: PresetActions): void {
     const problem = current === "delete" ? null : nameProblem(name, state.presets, current === "rename" ? state.active?.id : undefined);
     $("preset-problem").textContent = problem ?? "";
     if (problem) return input.focus();
-    closeForm();
-    if (current === "create") await actions.create(name);
-    else if (current === "rename") await actions.rename(name);
-    else if (current === "delete") await actions.remove();
-    $("preset").focus();
+    const confirm = $<HTMLButtonElement>("preset-confirm");
+    confirm.disabled = true; // A second click would save it twice.
+    try {
+      if (current === "create") await actions.create(name);
+      else if (current === "rename") await actions.rename(name);
+      else if (current === "delete") await actions.remove();
+      closeForm();
+      $("preset").focus();
+    } catch (error) {
+      // Still open, so that nothing has to be typed again.
+      $("preset-problem").textContent = messageOf(error);
+    } finally {
+      confirm.disabled = false;
+    }
   });
 }

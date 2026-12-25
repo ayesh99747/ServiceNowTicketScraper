@@ -152,7 +152,7 @@ The same policy can provide prompts and redaction settings:
 
 Its ID formats, domains and sensitive fields are added to each user's own and cannot be removed. `enabled` only decides whether redaction starts out on: once a user has changed any redaction setting, their own choice counts, including one made before the policy. Users can turn redaction off or leave a value in, so this is a default and not a safeguard. `suggestedFields` adds column names to those suggested for marking, on any table.
 
-To require redaction, add `"enforced": true`. It is then on for everything it looks for, and users cannot turn any of it off or leave a value in. Add `"allowExceptions": true` as well to let them leave in values they have reviewed. A change of policy applies to an open popup or side panel straight away. Enforcement only covers what this extension exports: users can still copy text from the page itself, and detection can still miss things.
+To require redaction, add `"enforced": true`. It is then on for everything it looks for, and users cannot turn any of it off or leave a value in. Add `"allowExceptions": true` as well to let them leave in values they have reviewed. A change of policy applies to an open popup or side panel straight away. If the policy cannot be read, no record is shown, so a fault cannot turn redaction off. Enforcement only covers what this extension exports: users can still copy text from the page itself, and detection can still miss things.
 
 ### Formats and prompts
 

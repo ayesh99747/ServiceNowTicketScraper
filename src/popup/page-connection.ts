@@ -1,7 +1,6 @@
 import { isChat } from "../shared/chats.ts";
+import { READING } from "../shared/limits.ts";
 import { type CancelLoadRequest, PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
-
-const RETRY_MS = 1500;
 
 /** The frame most likely to hold what the user is looking at. */
 export function bestReport(reports: Iterable<FrameReport>): FrameReport | null {
@@ -87,7 +86,7 @@ export function watchPage(tabId: number, onChange: (state: PageState) => void): 
     const byFrame = new Map<number, chrome.runtime.Port>();
     const rescanSoon = () => {
       clearTimeout(retry);
-      retry = setTimeout(scan, RETRY_MS);
+      retry = setTimeout(scan, READING.lookAgain);
     };
     const emit = () => {
       const best = bestReport(reports.values());

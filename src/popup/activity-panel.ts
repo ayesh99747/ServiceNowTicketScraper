@@ -129,6 +129,14 @@ function showEntries(): void {
   for (const row of list.querySelectorAll<HTMLElement>("[data-entry]")) row.querySelector("input")!.checked = selection.chosen.has(Number(row.dataset.entry));
 }
 
+export function clearActivity(): void {
+  state = null;
+  listed = "";
+  $("activity-entries").replaceChildren();
+  $("activity-author").replaceChildren();
+  $<HTMLInputElement>("activity-keywords").value = "";
+}
+
 export function renderActivity(next: ActivityState): void {
   state = next;
   const { activity, prefs, narrowing, selection } = next;

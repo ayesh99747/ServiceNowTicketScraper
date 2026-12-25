@@ -34,7 +34,7 @@ export function useChatBox(boxes: string[], text: string | null): "missing" | "r
   return ignored ? "refused" : "pasted";
 }
 
-export function showNote(message: string): void {
+export function showNote(message: string, stays: number): void {
   document.getElementById("record-to-markdown-note")?.remove();
   const note = document.createElement("div");
   note.id = "record-to-markdown-note";
@@ -43,5 +43,5 @@ export function showNote(message: string): void {
   note.style.cssText =
     "position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:min(440px,90vw);padding:10px 16px;border-radius:8px;background:#0b6158;color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px #0004";
   document.documentElement.append(note);
-  setTimeout(() => note.remove(), 12_000);
+  setTimeout(() => note.remove(), stays);
 }

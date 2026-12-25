@@ -1,3 +1,4 @@
+import { read, write } from "../shared/storage.ts";
 import { $ } from "./dom.ts";
 
 /** Explains the two kinds of protection, until the user has seen it once. Blocks nothing, and can be opened again. */
@@ -21,14 +22,18 @@ export async function setUpIntro(actions: IntroActions): Promise<void> {
     isOpen = false;
     show();
     $("intro-open").focus();
-    void chrome.storage.local.set({ [SEEN_KEY]: true });
+    write("local", { [SEEN_KEY]: true }).catch(() => {}); // It is only shown once more.
   });
   $("intro-open").addEventListener("click", () => {
     isOpen = true;
     show();
     $("intro-close").focus();
   });
-  isOpen = !(await chrome.storage.local.get(SEEN_KEY))[SEEN_KEY];
+  try {
+    isOpen = !(await read<Record<string, boolean>>("local", SEEN_KEY))[SEEN_KEY];
+  } catch {
+    // Settings that matter come from the same place, and say so themselves.
+  }
 }
 
 export function renderIntro({ privacy, redaction, enforced }: { privacy: boolean; redaction: boolean; enforced: boolean }): void {

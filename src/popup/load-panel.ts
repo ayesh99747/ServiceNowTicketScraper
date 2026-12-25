@@ -1,13 +1,14 @@
 import { recordWarnings } from "../shared/export.ts";
 import { loadProgress } from "../shared/load-progress.ts";
 import type { TablePreferences } from "../shared/preferences.ts";
+import type { StopReason } from "../shared/protocol.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
 import { $, element } from "./dom.ts";
 
 export interface PageStatus {
   loading: boolean;
   /** Why the last attempt ended early, if it did. */
-  stopped: "cancelled" | "timed-out" | null;
+  stopped: StopReason | null;
   /** The form is on another tab of the page, which the user can open from here. */
   canOpenForm: boolean;
 }
@@ -15,9 +16,10 @@ let status: PageStatus = { loading: false, stopped: null, canOpenForm: false };
 /** Kept for `renderNotice`, which also runs when only the user's choices change. */
 export const showPageStatus = (next: PageStatus) => void (status = next);
 
-const STOPPED = {
+const STOPPED: Record<StopReason, string> = {
   cancelled: "Loading was cancelled. What had loaded by then is included.",
   "timed-out": "Loading stopped after a minute, which is the longest it runs. What had loaded by then is included. Click Load the rest to go on.",
+  failed: "Loading stopped because something went wrong. What had loaded by then is included. Click Load the rest to try again.",
 };
 
 export function setUpLoading(load: () => void, cancel: () => void): void {

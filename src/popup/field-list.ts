@@ -127,6 +127,13 @@ export function renderFieldList(next: FieldListState, fresh = false): void {
   render(fresh);
 }
 
+export function clearFieldList(): void {
+  state = null;
+  shown = [];
+  rendered = shownFor = "";
+  $("fields").replaceChildren();
+}
+
 /** Brings the checkboxes in line with the choices, without rebuilding the list under the user's pointer. */
 export function showSelection(prefs: TablePreferences): void {
   if (!state) return;

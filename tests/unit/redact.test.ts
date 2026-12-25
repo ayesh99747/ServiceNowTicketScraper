@@ -4,7 +4,7 @@ import { buildExport } from "../../src/shared/export.ts";
 import { renderMarkdown } from "../../src/shared/markdown.ts";
 import { defaultPreferences } from "../../src/shared/preferences.ts";
 import { findingsIn } from "../../src/popup/redaction-panel.ts";
-import { canLeaveIn, defaultRedaction, noPolicy, parseDomains, parseFieldNames, parsePatterns, redactRecord, suggestFields, withPolicy } from "../../src/shared/redact.ts";
+import { canLeaveIn, defaultRedaction, noPolicy, parseDomains, parseFieldNames, parsePatterns, redactRecord, Search, suggestFields, withPolicy } from "../../src/shared/redact.ts";
 import type { ActivityEntry, RecordSnapshot } from "../../src/shared/types.ts";
 
 const field = (name: string, value: string, label = name) => ({ name, label, section: "Main", value });
@@ -123,12 +123,15 @@ test("an enforced policy overrides what the user chose, a normal one does not", 
   assert.deepEqual([withPolicy(off, noPolicy()).enabled, withPolicy(off, noPolicy()).kinds.email], [false, false]);
   assert.deepEqual([noPolicy(), enforced, { ...enforced, allowExceptions: true }].map(canLeaveIn), [true, false, true]);
 });
-test("what was found before is not used after the settings or the text change", () => {
+test("what was found before is not used after the settings or the text change, nor kept once cleared", () => {
+  const search = new Search();
   const r = record([field("description", "EMP-1234 and a@b.com")]);
-  const value = (settings: typeof on, of = r) => run(of, [], [], settings).record.fields[0]!.value;
+  const value = (settings: typeof on, of = r) => redactRecord(of, settings, new Set(), new Set(), search).record.fields[0]!.value;
   assert.equal(value(on), "EMP-1234 and [EMAIL_1]");
   assert.equal(value({ ...on, patterns: ["EMP-####"] }), "[ID_1] and [EMAIL_1]");
   assert.equal(value({ ...on, kinds: { ...on.kinds, email: false } }), "EMP-1234 and a@b.com");
   assert.equal(value(on, record([field("description", "c@d.com")])), "[EMAIL_1]");
+  assert.equal(value(on), "EMP-1234 and [EMAIL_1]");
+  search.clear();
   assert.equal(value(on), "EMP-1234 and [EMAIL_1]");
 });

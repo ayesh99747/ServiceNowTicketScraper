@@ -1,4 +1,5 @@
-import { type CancelLoadRequest, PORT_NAME, type FrameReport, type LoadRestRequest } from "../shared/protocol.ts";
+import { READING } from "../shared/limits.ts";
+import { type CancelLoadRequest, PORT_NAME, type FrameReport, type LoadRestRequest, type StopReason } from "../shared/protocol.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
 import { emptyPageHint, extractRecord, loadRest, unopenedFormTab } from "./adapters/registry.ts";
 import { allShadowRoots, inOneScan } from "./dom.ts";
@@ -9,9 +10,6 @@ import { describeStructure } from "./structure.ts";
  * Injected into every frame each time the popup opens. Reports the record in this frame and keeps
  * reporting while the page changes, then goes quiet as soon as the popup closes.
  */
-
-const SETTLE_MS = 200;
-const MAX_WAIT_MS = 1000;
 
 interface Handle {
   /** Called by the popup when the user asks for the page structure. */
@@ -29,13 +27,14 @@ function serve(port: chrome.runtime.Port): () => void {
   /** Held only while the popup is open, and gone with it. */
   let snapshot: RecordSnapshot | null = null;
   let loading: AbortController | null = null;
-  let stopped: { reason: "cancelled" | "timed-out"; record: string } | null = null;
+  let stopped: { reason: StopReason; record: string } | null = null;
   let isOpen = true;
 
   const report = (): FrameReport => {
     snapshot = fillUnread(extractRecord(document), snapshot);
     return {
       snapshot,
+      failed: false,
       instance: location.hostname,
       visible: window.innerWidth > 0 && window.innerHeight > 0,
       hint: window === window.top ? emptyPageHint(document) : null,
@@ -48,10 +47,17 @@ function serve(port: chrome.runtime.Port): () => void {
   const send = () => {
     clearTimeout(timer);
     pendingSince = 0;
-    const next = inOneScan(document, () => {
-      observeNewRoots();
-      return report();
-    });
+    let next: FrameReport;
+    try {
+      next = inOneScan(document, () => {
+        observeNewRoots();
+        return report();
+      });
+    } catch (error) {
+      // Without this the popup would wait for ever, or keep showing what is no longer there.
+      console.error("Record to Markdown could not read this page.", error);
+      next = { snapshot: null, failed: true, instance: location.hostname, visible: innerWidth > 0 && innerHeight > 0, hint: null, canOpenForm: false, loadingRest: loading !== null, stoppedLoading: null };
+    }
     const serialized = JSON.stringify(next);
     if (serialized === last) return;
     last = serialized;
@@ -62,7 +68,7 @@ function serve(port: chrome.runtime.Port): () => void {
     if (loading) return; // It reports after each step itself.
     pendingSince ||= Date.now();
     clearTimeout(timer);
-    timer = setTimeout(send, Math.max(0, Math.min(SETTLE_MS, pendingSince + MAX_WAIT_MS - Date.now())));
+    timer = setTimeout(send, Math.max(0, Math.min(READING.settle, pendingSince + READING.longestWait - Date.now())));
   };
 
   const observer = new MutationObserver(schedule);
@@ -97,6 +103,9 @@ function serve(port: chrome.runtime.Port): () => void {
       // The user may have moved on to another record, whose activity nobody has gone through.
       if (outcome === "end" && snapshot?.activity.listing && identityOf(snapshot) === startedOn) snapshot.activity.listing.reachedEnd = true;
       if (startedOn !== null && (outcome === "cancelled" || outcome === "timed-out")) stopped = { reason: outcome, record: startedOn };
+    } catch (error) {
+      console.error("Record to Markdown could not load the rest.", error);
+      if (startedOn !== null) stopped = { reason: "failed", record: startedOn };
     } finally {
       loading = null;
       if (isOpen) send();

@@ -82,3 +82,26 @@ test("ignores settings that arrive after the user moved on or they were changed"
   assert.equal(await outdated, null);
   assert.equal((await latest)!.policy.enforced, true);
 });
+test("reports settings that could not be read, but only while they are wanted", async () => {
+  const session = new RecordSession();
+  session.receive(record("1"), on);
+  await assert.rejects(session.load(() => Promise.reject(new Error("no"))), /no/);
+  assert.equal(session.current, null);
+  const gate = Promise.withResolvers<TableSettings>();
+  const late = session.load(() => gate.promise);
+  session.leave();
+  gate.reject(new Error("no"));
+  assert.equal(await late, null);
+});
+test("holds none of a record's text after it is left", async () => {
+  // The only way to see this from outside is that the same input is worked out anew.
+  for (const depart of [(s: RecordSession) => s.leave(), (s: RecordSession) => void s.receive(null, on), (s: RecordSession) => void s.receive(record("2"), on)]) {
+    const session = await opened();
+    const { current } = session;
+    const before = session.redacted(current!);
+    assert.equal(session.redacted(current!), before);
+    depart(session);
+    assert.equal(session.exported, "");
+    assert.notEqual(session.redacted(current!), before);
+  }
+});

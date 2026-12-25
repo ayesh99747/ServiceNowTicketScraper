@@ -3,7 +3,7 @@ import { loadPins } from "../shared/field-tools.ts";
 import type { Place } from "../shared/instances.ts";
 import { loadPreferences, type TablePreferences } from "../shared/preferences.ts";
 import { loadPresets, type Preset, refresh } from "../shared/presets.ts";
-import { canLeaveIn, type Finding, loadRedaction, redactRecord, type RedactionPolicy, type RedactionSettings, withPolicy } from "../shared/redact.ts";
+import { canLeaveIn, type Finding, loadRedaction, redactRecord, type RedactionPolicy, type RedactionSettings, Search, withPolicy } from "../shared/redact.ts";
 import type { RecordSnapshot } from "../shared/types.ts";
 
 /** What the user and their organisation chose for one table on one instance. Never changed in place. */
@@ -17,6 +17,10 @@ export interface TableSettings {
   /** What the organisation adds to both of those. */
   policy: RedactionPolicy;
 }
+interface Redacted {
+  record: RecordSnapshot;
+  findings: Finding[];
+}
 /** A record together with the settings that belong to it. */
 export interface Current extends TableSettings {
   record: RecordSnapshot;
@@ -28,15 +32,6 @@ export async function readSettings(place: Place): Promise<TableSettings> {
   const presets = await loadPresets(place, stored.preset?.id);
   const { settings: redaction, sensitiveFields, policy } = await loadRedaction(place);
   return { prefs: refresh(stored, presets), presets, redaction, sensitiveFields, policy, pinned: await loadPins(place) };
-}
-
-/** Repeats the last result while nothing it depends on was replaced. */
-function rememberLast<A extends unknown[], R>(work: (...args: A) => R): (...args: A) => R {
-  let last: { args: A; result: R } | null = null;
-  return (...args) => {
-    if (!last?.args.every((arg, i) => arg === args[i])) last = { args, result: work(...args) };
-    return last!.result;
-  };
 }
 
 /**
@@ -55,10 +50,9 @@ export class RecordSession {
   #kept: ReadonlySet<string> = new Set();
   #narrowing: Narrowing = noNarrowing();
   #exported = "";
-  /** Goes through every field and entry, so a choice that only affects what is exported must not repeat it. */
-  #redact = rememberLast((record: RecordSnapshot, settings: RedactionSettings, marked: ReadonlySet<string>, policy: RedactionPolicy, kept: ReadonlySet<string>) =>
-    redactRecord(record, withPolicy(settings, policy), new Set([...marked, ...policy.sensitiveFields]), canLeaveIn(policy) ? kept : new Set()),
-  );
+  #search = new Search();
+  /** The last redaction and what it was made from. */
+  #redacted: { from: unknown[]; result: Redacted } | null = null;
 
   /** Null without a record, and while its settings are being read. Nothing may be shown or copied then. */
   get current(): Current | null {
@@ -86,7 +80,11 @@ export class RecordSession {
     this.#record = record;
     this.#instance = instance;
     if (isOtherTable) this.reloadSettings();
-    if (!record) return { isOtherRecord: false, isOtherTable };
+    if (!record) {
+      // The choices stay, in case the page is only rebuilding the same record.
+      this.#forgetText();
+      return { isOtherRecord: false, isOtherTable };
+    }
     // Two unsaved records can look the same, so the page itself counts too.
     const identity = JSON.stringify([documentId, instance, record.table, record.url || record.draftKey || record.displayValue]);
     const isOtherRecord = identity !== this.#identity;
@@ -112,13 +110,20 @@ export class RecordSession {
 
   /**
    * Reads the settings for this record. Null if there is nothing more to do: they arrived another
-   * way, or were read for a table the user has left, or before something changed them.
+   * way, or were read for a table the user has left, or before something changed them. Rejects if they could not be read.
    */
   async load(read: (place: Place) => Promise<TableSettings>): Promise<Current | null> {
     if (!this.#record) return null;
     const version = this.#version;
-    const settings = await read({ table: this.#record.table, instance: this.#instance });
-    if (version !== this.#version || this.#settings || !this.#record) return null;
+    const isUnwanted = () => version !== this.#version || !!this.#settings || !this.#record;
+    let settings: TableSettings;
+    try {
+      settings = await read({ table: this.#record.table, instance: this.#instance });
+    } catch (error) {
+      if (isUnwanted()) return null;
+      throw error;
+    }
+    if (isUnwanted()) return null;
     this.#settings = settings;
     return this.current;
   }
@@ -146,14 +151,28 @@ export class RecordSession {
   }
 
   /** The record as it may leave the page, which is as it is while redaction is off. */
-  redacted({ record, redaction, sensitiveFields, policy }: Current): { record: RecordSnapshot; findings: Finding[] } {
-    return this.#redact(record, redaction, sensitiveFields, policy, this.#kept);
+  redacted({ record, redaction, sensitiveFields, policy }: Current): Redacted {
+    // Goes through every field and entry, so a choice that only affects what is exported must not repeat it.
+    const from = [record, redaction, sensitiveFields, policy, this.#kept];
+    if (!this.#redacted?.from.every((part, i) => part === from[i])) {
+      const marked = new Set([...sensitiveFields, ...policy.sensitiveFields]);
+      const kept = canLeaveIn(policy) ? this.#kept : new Set<string>();
+      this.#redacted = { from, result: redactRecord(record, withPolicy(redaction, policy), marked, kept, this.#search) };
+    }
+    return this.#redacted!.result;
+  }
+
+  /** What was worked out from the record, before and after redaction. Nothing is lost but time. */
+  #forgetText(): void {
+    this.#search.clear();
+    this.#redacted = null;
+    this.#exported = "";
   }
 
   #forgetChoices(): void {
     this.#kept = new Set();
     this.#narrowing = noNarrowing();
-    this.#exported = "";
+    this.#forgetText();
   }
 }
 

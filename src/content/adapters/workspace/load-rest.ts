@@ -1,15 +1,10 @@
+import { LOADING } from "../../../shared/limits.ts";
 import { composedParent, deepElements, inOneScan, isHidden } from "../../dom.ts";
 import { isStandardJournal } from "../journals.ts";
 import type { LoadOutcome } from "../adapter.ts";
 import { cardOf, findStream, statedTotal, tilesIn } from "./activity.ts";
 import { findRecord } from "./record.ts";
 import { isRendered } from "./values.ts";
-
-const POLL_MS = 50;
-const RENDER_TIMEOUT_MS = 1500;
-const TOTAL_TIMEOUT_MS = 60_000;
-/** Some listed fields never load. Give up on a part of the page after this many in a row. */
-const MAX_MISSES = 3;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -25,14 +20,14 @@ function scrollerOf(el: Element): Element | null {
  * Changes scroll positions and nothing else, and restores them however it ends.
  */
 export async function loadRest(doc: Document, onProgress: () => void, signal: AbortSignal): Promise<LoadOutcome> {
-  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+  const deadline = Date.now() + LOADING.total;
   const original = new Map<Element, number>();
 
   const walk = async (list: () => Element[], isLoaded: (el: Element) => boolean) => {
     // What was loaded can be dropped again once out of view, so remember what we have dealt with.
     const done = new Set<Element>();
     let misses = 0;
-    while (!signal.aborted && Date.now() < deadline && misses < MAX_MISSES) {
+    while (!signal.aborted && Date.now() < deadline && misses < LOADING.missesInARow) {
       // Report in the same step as marking items done, before anything can be dropped again.
       onProgress();
       const items = list();
@@ -43,9 +38,9 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
 
       if (!original.has(scroller)) original.set(scroller, scroller.scrollTop);
       scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      const giveUp = Date.now() + RENDER_TIMEOUT_MS;
-      while (!isLoaded(target) && Date.now() < giveUp && !signal.aborted) await wait(POLL_MS);
-      await wait(POLL_MS); // Let the rest of this screenful finish.
+      const giveUp = Date.now() + LOADING.part;
+      while (!isLoaded(target) && Date.now() < giveUp && !signal.aborted) await wait(LOADING.poll);
+      await wait(LOADING.poll); // Let the rest of this screenful finish.
       misses = isLoaded(target) ? 0 : misses + 1;
       if (!isLoaded(target)) done.add(target);
     }
@@ -72,7 +67,7 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
       if (!started) scrollTo(0);
       started = true;
 
-      await wait(2 * POLL_MS); // Let the page react to the scroll before judging what is missing.
+      await wait(2 * LOADING.poll); // Let the page react to the scroll before judging what is missing.
       const pending = () => {
         const view = scroller.getBoundingClientRect();
         return tilesIn(stream).filter((tile) => {
@@ -80,8 +75,8 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
           return box.bottom > view.top && box.top < view.bottom && !cardOf(tile) && !givenUp.has(tile);
         });
       };
-      const giveUp = Date.now() + (misses < MAX_MISSES ? RENDER_TIMEOUT_MS : 0);
-      while (pending().length && Date.now() < giveUp && !signal.aborted) await wait(POLL_MS);
+      const giveUp = Date.now() + (misses < LOADING.missesInARow ? LOADING.part : 0);
+      while (pending().length && Date.now() < giveUp && !signal.aborted) await wait(LOADING.poll);
       const missing = pending();
       misses = missing.length ? misses + 1 : 0;
       for (const tile of missing) givenUp.add(tile);
@@ -91,8 +86,8 @@ export async function loadRest(doc: Document, onProgress: () => void, signal: Ab
 
       const canScroll = () => scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
       // Older entries may be fetched only on reaching the end. Wait if the page says there are more.
-      const more = Date.now() + (statedTotal(stream) > tilesIn(stream).length ? RENDER_TIMEOUT_MS : 0);
-      while (!canScroll() && Date.now() < more && !signal.aborted) await wait(POLL_MS);
+      const more = Date.now() + (statedTotal(stream) > tilesIn(stream).length ? LOADING.part : 0);
+      while (!canScroll() && Date.now() < more && !signal.aborted) await wait(LOADING.poll);
       if (!canScroll()) {
         onProgress();
         return "end";

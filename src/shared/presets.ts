@@ -1,6 +1,8 @@
 import { type ActivityFilter, defaultPreferences, isSelected, LIMITS, PERIODS, type TablePreferences } from "./preferences.ts";
 import { loadSetting, type Place, saveSetting } from "./instances.ts";
+import { SAVED } from "./limits.ts";
 import { listOf, propertiesOf, readPolicy } from "./policy.ts";
+import { read, remove } from "./storage.ts";
 import type { ActivityKind, ExtractedField } from "./types.ts";
 
 /**
@@ -25,8 +27,6 @@ export interface Preset {
   managed?: true;
 }
 export type Choices = Omit<Preset, "id" | "name" | "managed">;
-
-export const MAX_NAME_LENGTH = 40;
 
 /** Captures the current choices, including those about fields this form lacks. */
 export function capture(prefs: TablePreferences, onForm: ExtractedField[]): Choices {
@@ -88,14 +88,13 @@ export function nameProblem(name: string, presets: { id: string; name: string }[
 const SHARED_KEY = "presets";
 
 const TABLE_NAME = /^[a-z][a-z0-9_]{0,79}$/i;
-const MAX_FIELDS = 2000;
 
 /** Reads a preset written outside the extension, or returns null. Takes only what it knows, and only if it is well formed. */
 export function parsePreset(raw: unknown): { table: string; name: string; choices: Choices } | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { table, name, fields = null, activity, activityFilter, ...options } = raw as Record<string, unknown>;
   if (typeof table !== "string" || !TABLE_NAME.test(table) || typeof name !== "string" || !name.trim()) return null;
-  if (fields !== null && !(Array.isArray(fields) && fields.length <= MAX_FIELDS && fields.every((field) => typeof field === "string" && field.length <= 200))) return null;
+  if (fields !== null && !(Array.isArray(fields) && fields.length <= SAVED.fieldsPerPreset && fields.every((field) => typeof field === "string" && field.length <= 200))) return null;
   const defaults = defaultPreferences();
   const flag = (from: unknown, key: string, otherwise: boolean) => {
     const value = (from as Record<string, unknown> | null | undefined)?.[key];
@@ -105,7 +104,7 @@ export function parsePreset(raw: unknown): { table: string; name: string; choice
   const kinds = Object.keys(defaults.activity) as ActivityKind[];
   return {
     table: table.toLowerCase(),
-    name: name.trim().replace(/\s+/g, " ").slice(0, MAX_NAME_LENGTH),
+    name: name.trim().replace(/\s+/g, " ").slice(0, SAVED.nameLength),
     choices: {
       fields: fields && [...new Set(fields as string[])],
       activity: Object.fromEntries(kinds.map((kind) => [kind, flag(activity, kind, defaults.activity[kind])])) as Record<ActivityKind, boolean>,
@@ -138,12 +137,17 @@ export async function loadPresets(place: Place, inUse?: string): Promise<Preset[
   const saved = await loadSetting<Preset[]>("presets", place);
   const own = [...(await loadManaged(place.table)), ...(saved.value ?? [])];
   if (saved.own) return own;
-  const shared = (await chrome.storage.local.get<Record<string, Preset[] | undefined>>(SHARED_KEY))[SHARED_KEY];
+  const shared = (await read<Record<string, Preset[]>>("local", SHARED_KEY))[SHARED_KEY];
   // The old list does not say where its presets were made. The first table found using one gets them all.
   if (!shared?.some(({ id }) => id === inUse)) return own;
-  const all = await savePresets({ table: place.table }, [...own, ...shared]);
-  await chrome.storage.local.remove(SHARED_KEY);
-  return all;
+  const all = [...own, ...shared];
+  try {
+    const saved = await savePresets({ table: place.table }, all);
+    await remove("local", SHARED_KEY);
+    return saved;
+  } catch {
+    return all; // The old list is still there, so this is tried again next time.
+  }
 }
 
 /** Saves the user's own, and returns them after the organisation's. */
